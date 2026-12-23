@@ -51,6 +51,6 @@ git push -u origin main
 ```
 
 3. Al repositori de GitHub, ves a **Settings → Pages**:
-   * A **Source**, tria **GitHub Actions** (ja tens el workflow configurat a `.github/workflows/pages.yml`), **o bé** tria **Deploy from a branch** → branca `main` → carpeta `/ (root)`.
+   * A **Source**, tria **Deploy from a branch** → branca `main` → carpeta `/ (root)`.
 4. Al cap d'un minut el tindràs jugable a:
    `https://<EL_TEU_USUARI>.github.io/prince-of-persia/`
