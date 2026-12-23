@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Príncep de Pèrsia — Remake Clàssic (1989)</title>
+  <meta name="description" content="Remake jugable al navegador del mític Prince of Persia (1989): masmorres, trampes, salts a cornises i duels d'espasa.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-emblem" aria-hidden="true">⚔</span>
+        <div>
+          <h1>PRÍNCEP DE PÈRSIA</h1>
+          <p class="subtitle">Homenatge clàssic · 1989</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <label class="level-picker" for="level-select">
+          <span class="sr-only">Nivell</span>
+          <select id="level-select" title="Triar nivell">
+            <option value="0">Nivell 1: Les Masmorres</option>
+            <option value="1">Nivell 2: Galeries de les Fulles</option>
+            <option value="2">Nivell 3: La Torre del Visir</option>
+          </select>
+        </label>
+        <button id="btn-restart" class="tool-btn" type="button" title="Reiniciar nivell (R)">↺ Reiniciar</button>
+        <button id="btn-mute" class="tool-btn" type="button" title="Silenciar so (M)" aria-pressed="false">🔊 So</button>
+        <button id="btn-help" class="tool-btn accent" type="button" title="Controls i guia (H)">? Controls</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <div class="cabinet-frame">
+        <canvas id="game-canvas" width="640" height="384" tabindex="0" aria-label="Pantalla del joc Príncep de Pèrsia"></canvas>
+
+        <!-- Title / Intro Overlay -->
+        <div id="overlay-title" class="overlay visible" role="region" aria-label="Menú principal">
+          <div class="overlay-card title-card">
+            <div class="persian-arch" aria-hidden="true">✦ ☽ ✦</div>
+            <h2>PRÍNCEP DE PÈRSIA</h2>
+            <p class="lore">
+              El Gran Visir t'ha tancat a les profunditats del palau.<br>
+              Tens <strong>60 minuts</strong> per escapar de les masmorres, recuperar l'espasa,<br>
+              vèncer la guàrdia i arribar a la Cambra Reial.
+            </p>
+            <div class="title-actions">
+              <button id="btn-start" class="primary-btn" type="button">▶ Començar l'aventura</button>
+              <button id="btn-title-help" class="secondary-btn" type="button">Veure controls</button>
+            </div>
+            <p class="quick-keys">
+              <kbd>←</kbd><kbd>→</kbd> Córrer · <kbd>↑</kbd>/<kbd>Espai</kbd> Saltar i agafar-se · <kbd>↓</kbd> Baixar / Beure · <kbd>Shift</kbd> Pas lent · <kbd>F</kbd> Espasa
+            </p>
+          </div>
+        </div>
+
+        <!-- Level Complete / Victory / Game Over Overlay -->
+        <div id="overlay-state" class="overlay" hidden role="region" aria-live="polite">
+          <div class="overlay-card">
+            <div id="state-icon" class="persian-arch" aria-hidden="true">✦</div>
+            <h2 id="state-title">NIVELL COMPLETAT</h2>
+            <p id="state-desc" class="lore"></p>
+            <div id="state-stats" class="stats-row"></div>
+            <div class="title-actions">
+              <button id="btn-state-primary" class="primary-btn" type="button">Continuar</button>
+              <button id="btn-state-secondary" class="secondary-btn" type="button">Tornar al menú</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Control Strip under canvas -->
+      <section class="controls-legend" aria-label="Resum de controls">
+        <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Moure's</span>
+        <span><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>Espai</kbd> Saltar · Enfilar-se · Bloquejar</span>
+        <span><kbd>↓</kbd> / <kbd>S</kbd> Ajupir-se · Penjar-se · Agafar / Beure</span>
+        <span><kbd>Shift</kbd> Pas prudent (punxes!)</span>
+        <span><kbd>F</kbd> / <kbd>J</kbd> Atacar</span>
+        <span><kbd>R</kbd> Reiniciar</span>
+      </section>
+
+      <!-- Touch Controls (Mobile / Tablet) -->
+      <div class="touch-controls" aria-label="Controls tàctils">
+        <div class="touch-dpad">
+          <button class="touch-btn" data-action="left" type="button" aria-label="Esquerra">◀</button>
+          <div class="touch-vert">
+            <button class="touch-btn" data-action="up" type="button" aria-label="Amunt / Saltar">▲</button>
+            <button class="touch-btn" data-action="down" type="button" aria-label="Avall / Ajupir-se">▼</button>
+          </div>
+          <button class="touch-btn" data-action="right" type="button" aria-label="Dreta">▶</button>
+        </div>
+        <div class="touch-actions">
+          <button class="touch-btn action-careful" data-action="careful" type="button">PAS</button>
+          <button class="touch-btn action-attack" data-action="attack" type="button">⚔</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Native Modal Dialog for Controls & Tips -->
+  <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-header">
+      <h2 id="help-title">Guia i Controls del Príncep</h2>
+      <button id="btn-close-help" class="close-btn" type="button" aria-label="Tancar">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="help-grid">
+        <div>
+          <h3>Moviment</h3>
+          <ul>
+            <li><kbd>←</kbd> <kbd>→</kbd> o <kbd>A</kbd> <kbd>D</kbd>: Córrer</li>
+            <li><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>Espai</kbd>: Saltar, enfilar-se a una cornisa o creuar la porta de sortida</li>
+            <li><kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd>: <strong>Pas prudent</strong> (pots travessar punxes sense morir i acostar-te a les vores!)</li>
+            <li><kbd>↓</kbd> / <kbd>S</kbd> a una vora: <strong>Penjar-se i baixar</strong> sense fer-te mal</li>
+            <li><kbd>↓</kbd> / <kbd>S</kbd> sobre un objecte: Recollir espasa o beure poció</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Combat d'Espasa</h3>
+          <ul>
+            <li>Quan tinguis l'espasa i t'acostis a un guàrdia, entraràs en <strong>guàrdia automàticament</strong> (o prem <kbd>F</kbd>).</li>
+            <li><kbd>F</kbd> / <kbd>J</kbd> / <kbd>Ctrl</kbd> (o <kbd>Shift</kbd> en duel): <strong>Estocada</strong></li>
+            <li><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>K</kbd> en duel: <strong>Parada / Bloqueig</strong> (bloqueja el cop del guàrdia i contraataca!)</li>
+            <li><kbd>↓</kbd> en duel: Enfundar l'espasa per fugir</li>
+          </ul>
+        </div>
+      </div>
+      <div class="tips-box">
+        <strong>Consells clàssics de 1989:</strong>
+        <ul>
+          <li>Les <strong>lloses esquerdades</strong> cauen al cap d'un instant: corre-hi per sobre o fes-les caure a propòsit!</li>
+          <li>Caure <strong>2 pisos</strong> et treu 1 punt de vida; caure <strong>3 pisos</strong> és mortal. Fes servir <kbd>↓</kbd> a la vora per baixar penjat!</li>
+          <li>Les <strong>pocions vermelles</strong> curen +1 vida; els <strong>flascons grans</strong> augmenten la vida màxima; la <strong>poció blava</strong> et dona caiguda lenta (ploma)!</li>
+        </ul>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
