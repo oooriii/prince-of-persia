@@ -1085,6 +1085,30 @@ export class Prince {
         if ((hasFloor(ch) || isWall(ch)) && headY < ceilBottom && prevY - PRINCE_H >= ceilBottom - 16) {
           this.y = ceilBottom + PRINCE_H;
           this.vy = 20;
+          // Classic 1989 mechanic: bumping a cracked loose ceiling tile from below dislodges it!
+          if (ch === TILE.LOOSE) {
+            const lt = world.loose.get(keyOf(world.curRx, world.curRy, col, headRow));
+            if (lt && !lt.shaking && !lt.fallen) {
+              lt.shaking = true;
+              sound.looseShake();
+              world.spawnParticles(world.curRx, world.curRy, col * TILE_W + TILE_W * 0.5, ceilBottom, 6, {
+                color: '#b8946a', speedMin: 15, speedMax: 55, vyBias: 20, life: 0.4,
+              });
+            }
+          }
+        }
+      } else if (headRow === -1 && world.curRy > 0) {
+        // Bumping row 2 of the room directly above!
+        const ch = world.getTile(world.curRx, world.curRy - 1, col, 2);
+        if (ch === TILE.LOOSE) {
+          const lt = world.loose.get(keyOf(world.curRx, world.curRy - 1, col, 2));
+          if (lt && !lt.shaking && !lt.fallen) {
+            lt.shaking = true;
+            sound.looseShake();
+            world.spawnParticles(world.curRx, world.curRy, col * TILE_W + TILE_W * 0.5, 8, 6, {
+              color: '#b8946a', speedMin: 15, speedMax: 55, vyBias: 30, life: 0.4,
+            });
+          }
         }
       }
     }
@@ -1415,80 +1439,87 @@ export class Prince {
 const GUARD_PROFILES = {
   guard: {
     hp: 3,
-    speed: 62,
-    windup: 0.48,
-    heavyChance: 0,
-    zoneBlockChance: 0.72,
-    offZoneParryChance: 0.08,
-    riposteChance: 0.22,
-    stanceInterval: 1.75,
-    attackCd: 0.92,
+    speed: 72,
+    windup: 0.41,
+    heavyChance: 0.08,
+    comboChance: 0.12,
+    zoneBlockChance: 0.86,
+    offZoneParryChance: 0.18,
+    riposteChance: 0.48,
+    stanceInterval: 1.05,
+    attackCd: 0.66,
   },
   captain: {
     hp: 4,
-    speed: 70,
-    windup: 0.42,
-    heavyChance: 0.2,
-    zoneBlockChance: 0.85,
-    offZoneParryChance: 0.14,
-    riposteChance: 0.48,
-    stanceInterval: 1.25,
-    attackCd: 0.78,
+    speed: 80,
+    windup: 0.36,
+    heavyChance: 0.28,
+    comboChance: 0.32,
+    zoneBlockChance: 0.92,
+    offZoneParryChance: 0.25,
+    riposteChance: 0.68,
+    stanceInterval: 0.78,
+    attackCd: 0.56,
   },
   skeleton: {
     hp: 4,
-    speed: 78,
-    windup: 0.37,
-    heavyChance: 0.15,
-    zoneBlockChance: 0.78,
-    offZoneParryChance: 0.18,
-    riposteChance: 0.55,
-    stanceInterval: 1.0,
-    attackCd: 0.66,
+    speed: 88,
+    windup: 0.32,
+    heavyChance: 0.20,
+    comboChance: 0.42,
+    zoneBlockChance: 0.88,
+    offZoneParryChance: 0.28,
+    riposteChance: 0.72,
+    stanceInterval: 0.62,
+    attackCd: 0.48,
   },
   veteran: {
     hp: 5,
-    speed: 74,
-    windup: 0.39,
-    heavyChance: 0.3,
-    zoneBlockChance: 0.9,
-    offZoneParryChance: 0.2,
-    riposteChance: 0.62,
-    stanceInterval: 1.05,
-    attackCd: 0.7,
+    speed: 84,
+    windup: 0.34,
+    heavyChance: 0.38,
+    comboChance: 0.48,
+    zoneBlockChance: 0.95,
+    offZoneParryChance: 0.32,
+    riposteChance: 0.78,
+    stanceInterval: 0.65,
+    attackCd: 0.52,
   },
   fat_guard: {
     hp: 7,
-    speed: 54,
-    windup: 0.52,
-    heavyChance: 0.55,
-    zoneBlockChance: 0.95,
-    offZoneParryChance: 0.26,
-    riposteChance: 0.76,
-    stanceInterval: 1.1,
-    attackCd: 0.74,
+    speed: 62,
+    windup: 0.44,
+    heavyChance: 0.62,
+    comboChance: 0.52,
+    zoneBlockChance: 0.98,
+    offZoneParryChance: 0.36,
+    riposteChance: 0.86,
+    stanceInterval: 0.72,
+    attackCd: 0.54,
   },
   shadow: {
     hp: 4,
-    speed: 78,
-    windup: 0.40,
+    speed: 84,
+    windup: 0.35,
     heavyChance: 0,
-    zoneBlockChance: 0.85,
-    offZoneParryChance: 0.22,
-    riposteChance: 0.55,
-    stanceInterval: 0.85,
-    attackCd: 0.78,
+    comboChance: 0.35,
+    zoneBlockChance: 0.92,
+    offZoneParryChance: 0.30,
+    riposteChance: 0.70,
+    stanceInterval: 0.62,
+    attackCd: 0.56,
   },
   vizier: {
-    hp: 7,
-    speed: 78,
-    windup: 0.38,
-    heavyChance: 0.45,
-    zoneBlockChance: 0.92,
-    offZoneParryChance: 0.24,
-    riposteChance: 0.72,
-    stanceInterval: 0.95,
-    attackCd: 0.64,
+    hp: 8,
+    speed: 88,
+    windup: 0.32,
+    heavyChance: 0.52,
+    comboChance: 0.64,
+    zoneBlockChance: 0.96,
+    offZoneParryChance: 0.36,
+    riposteChance: 0.86,
+    stanceInterval: 0.58,
+    attackCd: 0.46,
   },
 };
 
@@ -1526,19 +1557,23 @@ export class Guard {
     this.moveSpeed = prof.speed;
     this.windupDur = prof.windup;
     this.heavyChance = prof.heavyChance;
+    this.comboChance = prof.comboChance || 0;
     this.zoneBlockChance = prof.zoneBlockChance;
     this.offZoneParryChance = prof.offZoneParryChance;
     this.riposteChance = prof.riposteChance;
     this.baseAttackCd = prof.attackCd;
     this.pendingRiposte = false;
+    this.comboLeft = 0;
   }
 
   triggerParry(world, prince, incomingZone) {
     this.guardZone = incomingZone;
     this.state = 'parry';
-    this.stateTimer = 0.26;
-    this.vx = -this.dir * (this.rank === 'fat_guard' ? 18 : 42);
-    prince.vx = -prince.dir * (this.rank === 'fat_guard' ? 110 : 75);
+    this.stateTimer = 0.22;
+    this.vx = -this.dir * (this.rank === 'fat_guard' ? 14 : 36);
+    prince.vx = -prince.dir * (this.rank === 'fat_guard' ? 125 : 85);
+    // Recoil on Prince prevents mashing F through a guard's block!
+    prince.attackCooldown = Math.max(prince.attackCooldown, 0.32);
     this.pendingRiposte = Math.random() < this.riposteChance;
     sound.swordBlock();
 
@@ -1612,9 +1647,12 @@ export class Guard {
       this.vx = knockDir * 60;
       world.showMessage(`Has derrotat: ${this.name}!`, 2.8);
     } else {
+      // Short recovery prevents stunlock-mashing; guard immediately raises active defense!
       this.state = 'hurt';
-      this.stateTimer = 0.30;
-      this.vx = knockDir * (this.rank === 'fat_guard' ? 60 : 110);
+      this.stateTimer = 0.19;
+      this.vx = knockDir * (this.rank === 'fat_guard' ? 48 : 88);
+      this.attackCooldown = Math.min(this.attackCooldown, 0.28);
+      this.comboLeft = 0;
     }
   }
 
@@ -1790,10 +1828,16 @@ export class Guard {
         }
       }
       if (this.stateTimer <= 0) {
-        this.state = 'duel';
-        this.isHeavyAttack = false;
-        this.attackCooldown = this.baseAttackCd * (0.85 + Math.random() * 0.3);
-        this.guardZone = randomOtherZone(this.guardZone);
+        if (this.comboLeft > 0 && prince.alive && sameFloor && dist < 82) {
+          // Chain a rapid 2nd strike at a DIFFERENT height!
+          this.comboLeft -= 1;
+          this._startWindup(prince, true, true);
+        } else {
+          this.state = 'duel';
+          this.isHeavyAttack = false;
+          this.attackCooldown = this.baseAttackCd * (0.82 + Math.random() * 0.32);
+          this.guardZone = randomOtherZone(this.guardZone);
+        }
       }
       return;
     }
@@ -1807,11 +1851,12 @@ export class Guard {
         world.showMessage("No tens espasa! Fuig cap a l'oest per trobar-ne una!", 2.6);
       }
 
-      // Periodically shift guard zone (smarter guards track Prince's stance!)
+      // Periodically shift guard zone (smarter guards actively track Prince's stance!)
       this.stanceTimer -= dt;
       if (this.stanceTimer <= 0) {
-        this.stanceTimer = this.stanceInterval * (0.8 + Math.random() * 0.45);
-        if ((this.rank === 'fat_guard' || this.rank === 'vizier' || this.rank === 'veteran') && Math.random() < 0.65) {
+        this.stanceTimer = this.stanceInterval * (0.75 + Math.random() * 0.4);
+        const trackChance = this.rank === 'guard' ? 0.45 : 0.76;
+        if (Math.random() < trackChance) {
           this.guardZone = prince.zone;
         } else {
           this.guardZone = randomOtherZone(this.guardZone);
@@ -1846,21 +1891,25 @@ export class Guard {
     }
   }
 
-  _startWindup(prince, isRiposte) {
-    // Pick an attack zone — smarter guards actively aim AWAY from Prince's current guard!
-    if (this.rank === 'guard') {
+  _startWindup(prince, isRiposte, isComboFollowup = false) {
+    if (isComboFollowup) {
+      this.attackZone = randomOtherZone(this.attackZone);
+    } else if (this.rank === 'guard' && Math.random() < 0.4) {
       this.attackZone = ZONES[Math.floor(Math.random() * ZONES.length)];
-    } else if (Math.random() < 0.72) {
+    } else if (Math.random() < 0.78) {
       this.attackZone = randomOtherZone(prince.zone);
     } else {
       this.attackZone = prince.zone;
     }
     this.guardZone = this.attackZone;
-    this.isHeavyAttack = !isRiposte && Math.random() < this.heavyChance;
+    this.isHeavyAttack = (!isRiposte || isComboFollowup) && Math.random() < this.heavyChance;
+    if (!isRiposte && !isComboFollowup) {
+      this.comboLeft = Math.random() < this.comboChance ? 1 : 0;
+    }
     this.state = 'windup';
     this.stateTimer = this.isHeavyAttack
       ? this.windupDur + 0.14
-      : (isRiposte ? Math.max(0.32, this.windupDur - 0.06) : this.windupDur);
+      : (isRiposte || isComboFollowup ? Math.max(0.28, this.windupDur - 0.05) : this.windupDur);
     this.vx = 0;
   }
 

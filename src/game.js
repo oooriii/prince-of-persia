@@ -85,6 +85,8 @@ function refreshLevelSelects() {
 }
 
 let currentLevelIndex = 0;
+let levelStartMaxHp = 3;
+let levelStartHp = 3;
 refreshLevelSelects();
 
 function syncLevelSelects(idx) {
@@ -274,6 +276,8 @@ function runCheat(kind) {
     if (currentLevelIndex < LEVELS.length - 1) {
       const nextIdx = currentLevelIndex + 1;
       saveUnlockedLevel(nextIdx);
+      levelStartMaxHp = p.maxHp;
+      levelStartHp = p.hp;
       startGame(nextIdx, false, p.hp, p.maxHp);
       world.showMessage(`✦ TRUC (Shift+L): Salt al ${LEVELS[nextIdx].shortName}`, 3.2);
     }
@@ -505,7 +509,7 @@ function onLevelChange(sel) {
       world.showMessage('Has de superar els nivells anteriors per desbloquejar-lo!', 3.2);
       return;
     }
-    startGame(idx, idx === 0);
+    startGame(idx, false, levelStartHp, levelStartMaxHp);
     sel.blur();
   });
 }
@@ -528,10 +532,12 @@ function beginWithIntro(levelIdx) {
   overlayTitle.hidden = true;
   overlayState.hidden = true;
   if (levelIdx === 0) {
+    levelStartMaxHp = 3;
+    levelStartHp = 3;
     remainingSeconds = TOTAL_GAME_SECONDS;
-    playCutscene('intro', () => startGame(0, true));
+    playCutscene('intro', () => startGame(0, true, 3, 3));
   } else {
-    startGame(levelIdx, false);
+    startGame(levelIdx, false, levelStartHp, levelStartMaxHp);
   }
 }
 
@@ -548,7 +554,11 @@ function startGame(levelIdx, resetTimer = false, carryHp = null, carryMaxHp = nu
   currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelIdx));
   syncLevelSelects(currentLevelIndex);
   if (resetTimer) remainingSeconds = TOTAL_GAME_SECONDS;
-  world = new WorldState(LEVELS[currentLevelIndex], carryHp, carryMaxHp);
+  const maxHpToUse = carryMaxHp !== null ? carryMaxHp : levelStartMaxHp;
+  const hpToUse = carryHp !== null ? Math.min(maxHpToUse, carryHp) : maxHpToUse;
+  levelStartMaxHp = maxHpToUse;
+  levelStartHp = hpToUse;
+  world = new WorldState(LEVELS[currentLevelIndex], hpToUse, maxHpToUse);
   deathDelay = 0;
   mode = 'playing';
   overlayTitle.hidden = true;
@@ -557,7 +567,8 @@ function startGame(levelIdx, resetTimer = false, carryHp = null, carryMaxHp = nu
 }
 
 function restartCurrentLevel() {
-  startGame(currentLevelIndex, false, null, world.prince.maxHp);
+  // Restore exact Max HP from the start of the level (no Elixir farming!) and NEVER reset the hourglass!
+  startGame(currentLevelIndex, false, levelStartMaxHp, levelStartMaxHp);
 }
 
 function formatTime(secs) {
@@ -689,6 +700,8 @@ function stepGame(dt) {
     } else {
       const nextIdx = currentLevelIndex + 1;
       saveUnlockedLevel(nextIdx);
+      levelStartMaxHp = savedMaxHp;
+      levelStartHp = savedHp;
       const interludeKey = `interlude_${nextIdx}`;
       playCutscene(interludeKey, () => {
         startGame(nextIdx, false, savedHp, savedMaxHp);
