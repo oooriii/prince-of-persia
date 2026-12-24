@@ -1,56 +1,40 @@
 # Príncep de Pèrsia — Remake Clàssic (HTML5)
 
-Un homenatge i remake jugable al navegador del mític **Prince of Persia (1989)**, fet amb **HTML5 Canvas, JavaScript pur (ES Modules) i Web Audio API**, sense dependències externes i llest per publicar directament a **GitHub Pages**.
+Un homenatge i remake jugable al navegador del mític **Prince of Persia (1989)**, fet amb **HTML5 Canvas, JavaScript pur (ES Modules) i Web Audio API**, sense dependències externes i publicat directament a **GitHub Pages**.
 
 ## Característiques
 
-* **3 nivells dissenyats a mà** amb canvi d'habitacions clàssic (10×3 caselles):
-  1. *Les Masmorres del Palau* — Troba la teva espasa, evita punxes i lloses esquerdades, i venç el primer guàrdia.
-  2. *Les Galeries de les Fulles* — Guillotines, abismes de salt en cursa, reixes temporitzades i cripta secreta.
-  3. *La Torre del Visir* — Escalada vertical, poció de caiguda lenta (ploma) i duel final contra el Comandant del Visir.
-* **Mecàniques fidels a l'original de 1989:**
-  * Agafar-se a cornises i enfilar-se (`↑`), o baixar penjat des d'una vora (`↓`) sense prendre mal.
-  * **Pas prudent (`Shift`)** per travessar punxes i acostar-se a les vores amb seguretat.
-  * **Duels d'espasa** amb parada/bloqueig (`↑`), espurnes i contraatac (`F` / `Shift`).
-  * Lloses inestables que cauen i fins i tot poden prémer plaques o colpejar guàrdies del pis inferior.
-  * Pocions de vida, elixirs de vida màxima i poció de ploma.
-  * Rellotge de sorra de **60 minuts** i efectes de so sintetitzats en temps real.
-* **Controls tàctils** automàtics en mòbils i tauletes.
+* **Escena d'introducció i interludis animats entre fases** (estil 1989): el Gran Visir activant el Rellotge de Sorra, la Princesa mirant la sorra caure, l'ombra del Guàrdia Gras i l'escena final de rescat.
+* **6 nivells dissenyats a mà amb dificultat progressiva:**
+  1. *Les Masmorres del Palau* — Troba l'espasa, aprèn punxes, lloses i el primer duel.
+  2. *Les Galeries de les Fulles* — Guillotines, abismes de salt en cursa, reixes temporitzades i Capità.
+  3. *Les Catacumbes de l'Esquelet* — Guàrdies esquelets àgils, catacumbes fosques i cripta secreta.
+  4. *El Pont dels Miralls* — Guillotines dobles, pocions de ploma i Guàrdia Reial Veterà.
+  5. *La Fortalesa del Guàrdia Gras* — El mític **Guàrdia Gras** (7 vides, defensa fèrria i cops pesats que trenquen la guàrdia!).
+  6. *La Torre del Visir* — Escalada vertical i duel final contra **El Gran Visir**.
+* **Combat tàctic d'espasa a 3 alçades (ALT / MIG / BAIX):**
+  * Tria l'alçada amb `↑` (Alt ▲), neutral (Mig ▬) o `↓` (Baix ▼).
+  * Els guàrdies bloquegen atacs a la seva zona activa i contraataquen si piques sense pensar!
+  * Fes **Parades Perfectes (`Espai` / `K`)** a l'alçada de l'atac enemic (imprescindible contra els cops pesats vermells del Guàrdia Gras i el Visir!) per desequilibrar-los i clavar un contraatac.
+* **Mecàniques clàssiques:** cornises (`↑` pujar, `↓` baixar penjat), pas prudent sobre punxes (`Shift`), lloses que cauen, pocions, elixirs i rellotge de 60 minuts.
 
 ## Controls
 
 | Tecla | Acció |
 | :--- | :--- |
-| `←` `→` o `A` `D` | Córrer / Moure's |
-| `↑` / `W` / `Espai` | Saltar, agafar-se i enfilar-se, entrar per la porta o bloquejar en duel |
-| `↓` / `S` | Ajupir-se, baixar penjat d'una cornisa, recollir espasa o beure pocions |
-| `Shift` | Pas prudent (creuar punxes!) · En duel: atacar |
-| `F` / `J` / `Ctrl` | Treure espasa i atacar |
-| `R` | Reiniciar el nivell actual |
-| `M` | Silenciar / activar el so |
-| `H` | Obrir la guia de controls |
+| `←` `→` o `A` `D` | Córrer / Passos d'esgrima |
+| `↑` / `W` | Saltar, enfilar-se, entrar per la porta · En duel: apuntar **ALT (▲)** |
+| `↓` / `S` | Ajupir-se, baixar penjat, recollir / beure · En duel: apuntar **BAIX (▼)** |
+| `F` / `J` / `Ctrl` / `Shift` | En duel: **Atacar** a l'alçada activa · Fora de duel: `Shift` = pas prudent |
+| `Espai` / `K` | En duel: **Parada perfecta (Parry)** · Fora de duel: saltar / saltar escena |
+| `Q` / `X` | Enfundar l'espasa en duel per fugir |
+| `R` / `M` / `H` | Reiniciar nivell / Silenciar so / Obrir guia |
 
 ## Com jugar-hi en local
-
-Com que utilitza mòduls ES (`type="module"`), només cal servir la carpeta amb qualsevol servidor estàtic:
 
 ```bash
 python3 -m http.server 8080
 ```
 
-I obrir `http://localhost:8080` al navegador.
-
-## Com publicar-lo a GitHub Pages (en 2 minuts)
-
-1. Crea un repositori nou a GitHub (per exemple `prince-of-persia`).
-2. Enllaça aquest repositori local i puja el codi:
-
-```bash
-git remote add origin https://github.com/<EL_TEU_USUARI>/prince-of-persia.git
-git push -u origin main
-```
-
-3. Al repositori de GitHub, ves a **Settings → Pages**:
-   * A **Source**, tria **Deploy from a branch** → branca `main` → carpeta `/ (root)`.
-4. Al cap d'un minut el tindràs jugable a:
-   `https://<EL_TEU_USUARI>.github.io/prince-of-persia/`
+Obre `http://localhost:8080` al navegador, o juga directament a:
+https://oooriii.github.io/prince-of-persia/

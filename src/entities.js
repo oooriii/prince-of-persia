@@ -19,6 +19,8 @@ import {
   FALL_FATAL_DIST,
   PRINCE_W,
   PRINCE_H,
+  ZONE,
+  ZONES,
   TILE,
   floorY,
   hasFloor,
@@ -30,13 +32,17 @@ export function keyOf(rx, ry, col, row) {
   return `${rx},${ry},${col},${row}`;
 }
 
+function randomOtherZone(current) {
+  const opts = ZONES.filter((z) => z !== current);
+  return opts[Math.floor(Math.random() * opts.length)];
+}
+
 export class WorldState {
   constructor(levelDef, carryHp = null, carryMaxHp = null) {
     this.def = levelDef;
     this.gridW = levelDef.gridW;
     this.gridH = levelDef.gridH;
 
-    // Mutable tile grids per room
     this.rooms = levelDef.rooms.map((rowArr) =>
       rowArr.map((roomDef) => ({
         name: roomDef.name,
@@ -46,28 +52,18 @@ export class WorldState {
       }))
     );
 
-    // Gates & Exit doors state map
     this.gates = new Map();
-    // Plates state map
     this.plates = new Map();
-    // Spikes state map
     this.spikes = new Map();
-    // Chompers state map
     this.chompers = new Map();
-    // Loose floor tiles state map
     this.loose = new Map();
-    // Falling debris tiles
     this.fallingTiles = [];
-    // Items across all rooms
     this.items = [];
-    // Guards across all rooms
     this.guards = [];
-    // Visual particles (sparks, dust, potion glow, blood/hit flashes)
     this.particles = [];
-    // Links map from plate key -> array of { targetKey, duration, permanent }
+    this.floatingTexts = [];
     this.links = new Map();
 
-    // Populate room objects
     for (let ry = 0; ry < this.gridH; ry++) {
       for (let rx = 0; rx < this.gridW; rx++) {
         const roomDef = levelDef.rooms[ry][rx];
@@ -81,7 +77,7 @@ export class WorldState {
               this.gates.set(k, {
                 rx, ry, col: c, row: r,
                 isExit: ch === TILE.EXIT,
-                open: 0, // 0 = closed, 1 = fully open
+                open: 0,
                 targetOpen: 0,
                 timer: 0,
                 permanent: false,
@@ -98,14 +94,14 @@ export class WorldState {
             } else if (ch === TILE.SPIKES) {
               this.spikes.set(k, {
                 rx, ry, col: c, row: r,
-                ext: 0, // 0 = hidden, 1 = extended
+                ext: 0,
                 timer: 0,
               });
             } else if (ch === TILE.CHOMPER) {
               this.chompers.set(k, {
                 rx, ry, col: c, row: r,
-                phase: ((rx * 3 + c * 1.3 + r) % 2.2),
-                period: 2.35,
+                phase: ((rx * 3 + c * 1.15 + r * 0.7) % 2.1),
+                period: roomDef.chomperPeriod || 2.3,
                 closed: 0,
                 snapped: false,
               });
@@ -155,11 +151,9 @@ export class WorldState {
       }
     }
 
-    // Current camera room
     this.curRx = levelDef.startRoom.rx;
     this.curRy = levelDef.startRoom.ry;
 
-    // Prince entity
     const maxHp = carryMaxHp !== null ? carryMaxHp : 3;
     const hp = carryHp !== null ? Math.min(maxHp, Math.max(3, carryHp)) : maxHp;
     this.prince = new Prince(
@@ -181,6 +175,19 @@ export class WorldState {
   showMessage(text, duration = 3.2) {
     this.message = text;
     this.messageTimer = duration;
+  }
+
+  spawnFloatingText(rx, ry, x, y, text, color = '#ffe38f') {
+    this.floatingTexts.push({
+      rx,
+      ry,
+      x,
+      y,
+      text,
+      color,
+      life: 0.95,
+      maxLife: 0.95,
+    });
   }
 
   getRoom(rx, ry) {
@@ -250,7 +257,7 @@ export class WorldState {
         gate.timer = Math.max(gate.timer, lk.duration);
         if (gate.isExit && !gate.wasOpen) {
           gate.wasOpen = true;
-          this.showMessage('La porta de sortida s\'està obrint!', 2.6);
+          this.showMessage("La porta de sortida s'està obrint!", 2.6);
         }
       } else if (plate.type === TILE.PLATE_CLOSE) {
         gate.targetOpen = 0;
@@ -268,24 +275,20 @@ export class WorldState {
     this._updateFallingTiles(dt);
     this._updateParticles(dt);
 
-    // Update Prince
     this.prince.update(dt, input, this);
 
-    // Update Guards in current room
     for (const g of this.guards) {
       if (g.rx === this.curRx && g.ry === this.curRy) {
         g.update(dt, this);
       }
     }
 
-    // Update item animations
     for (const it of this.items) {
       if (!it.collected) it.bobPhase += dt * 3.2;
     }
   }
 
   _updateMechanisms(dt) {
-    // Gates & Exit Doors
     for (const gate of this.gates.values()) {
       const speed = gate.isExit ? 0.55 : (gate.targetOpen > gate.open ? 1.55 : 0.42);
       if (gate.targetOpen > gate.open) {
@@ -307,7 +310,6 @@ export class WorldState {
       }
     }
 
-    // Plates reset visual depth when nothing stands on them
     for (const plate of this.plates.values()) {
       if (plate.heldByDebris) {
         this.triggerPlate(plate);
@@ -339,7 +341,6 @@ export class WorldState {
       }
     }
 
-    // Spikes
     for (const sp of this.spikes.values()) {
       if (sp.timer > 0) {
         sp.timer -= dt;
@@ -349,13 +350,15 @@ export class WorldState {
       }
     }
 
-    // Chompers
     for (const ch of this.chompers.values()) {
       ch.phase = (ch.phase + dt) % ch.period;
-      // Open most of the time, fast snap shut around t = 1.55..1.85
       const t = ch.phase;
-      if (t >= 1.48 && t < 1.62) {
-        ch.closed = (t - 1.48) / 0.14;
+      const snapStart = ch.period * 0.64;
+      const snapClose = ch.period * 0.70;
+      const snapHold = ch.period * 0.83;
+      const snapOpen = ch.period * 0.97;
+      if (t >= snapStart && t < snapClose) {
+        ch.closed = (t - snapStart) / (snapClose - snapStart);
         if (!ch.snapped && ch.closed > 0.7) {
           ch.snapped = true;
           if (ch.rx === this.curRx && ch.ry === this.curRy) {
@@ -368,10 +371,10 @@ export class WorldState {
             });
           }
         }
-      } else if (t >= 1.62 && t < 1.92) {
+      } else if (t >= snapClose && t < snapHold) {
         ch.closed = 1;
-      } else if (t >= 1.92 && t < 2.28) {
-        ch.closed = 1 - (t - 1.92) / 0.36;
+      } else if (t >= snapHold && t < snapOpen) {
+        ch.closed = 1 - (t - snapHold) / (snapOpen - snapHold);
         ch.snapped = false;
       } else {
         ch.closed = 0;
@@ -379,7 +382,6 @@ export class WorldState {
       }
     }
 
-    // Loose tiles
     for (const lt of this.loose.values()) {
       if (lt.shaking && !lt.fallen) {
         lt.shakeTimer += dt;
@@ -393,7 +395,7 @@ export class WorldState {
             size: 2.5,
           });
         }
-        if (lt.shakeTimer >= 0.44) {
+        if (lt.shakeTimer >= 0.42) {
           lt.fallen = true;
           const room = this.getRoom(lt.rx, lt.ry);
           if (room) room.tiles[lt.row][lt.col] = TILE.AIR;
@@ -427,7 +429,6 @@ export class WorldState {
         }
       }
 
-      // Check landing on any solid floor below
       for (let r = 0; r < ROWS; r++) {
         const fy = floorY(r);
         if (prevY <= fy - 4 && ft.y >= fy) {
@@ -444,29 +445,26 @@ export class WorldState {
                 life: 0.55,
               });
             }
-            // Hold down pressure plate if it landed on one!
             const pk = keyOf(ft.rx, ft.ry, ft.col, r);
             const plate = this.plates.get(pk);
             if (plate) {
               plate.heldByDebris = true;
               this.triggerPlate(plate);
             }
-            // Damage guard below
             for (const g of this.guards) {
               if (g.alive && g.rx === ft.rx && g.ry === ft.ry) {
                 const gc = Math.floor(g.x / TILE_W);
                 const gr = Math.floor((g.y - 4) / TILE_H);
                 if (gc === ft.col && gr === r) {
-                  g.takeDamage(2, 0, this);
+                  g.takeDamage(2, 0, this, true);
                 }
               }
             }
-            // Damage Prince if crushed
             if (this.prince.alive && ft.rx === this.curRx && ft.ry === this.curRy) {
               const pc = Math.floor(this.prince.x / TILE_W);
               const pr = Math.floor((this.prince.y - 4) / TILE_H);
               if (pc === ft.col && pr === r && Math.abs(this.prince.y - fy) < 24) {
-                this.prince.takeDamage(1, 0, this, 'T\'ha caigut una llosa al damunt!');
+                this.prince.takeDamage(1, 0, this, "T'ha caigut una llosa al damunt!");
               }
             }
             this.fallingTiles.splice(i, 1);
@@ -489,16 +487,23 @@ export class WorldState {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
     }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.life -= dt;
+      ft.y -= 24 * dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
   }
 }
 
 export class Prince {
   constructor(x, y, dir = 1, hasSword = false, hp = 3, maxHp = 3) {
     this.x = x;
-    this.y = y; // feet Y
+    this.y = y;
     this.vx = 0;
     this.vy = 0;
-    this.dir = dir; // 1 right, -1 left
+    this.dir = dir;
     this.grounded = true;
     this.fallStartY = y;
 
@@ -514,24 +519,27 @@ export class Prince {
     this.animTime = 0;
     this.stepAccum = 0;
 
-    // Ledge climbing data
-    this.hangTarget = null; // { rx, ry, col, row, x, y, climbDir }
+    this.hangTarget = null;
     this.climbStartX = 0;
     this.climbStartY = 0;
 
-    // Combat timers
+    // 3-zone tactical combat state
+    this.zone = ZONE.MID;
+    this.attackZone = ZONE.MID;
+    this.parryZone = ZONE.MID;
     this.attackCooldown = 0;
     this.attackHitDone = false;
     this.parryWindow = 0;
+    this.riposteReady = 0;
     this.invulnTimer = 0;
+    this.sheatheCooldown = 0;
 
-    // Feather fall buff
     this.featherTimer = 0;
   }
 
   getActiveGuard(world) {
     let best = null;
-    let bestDist = 260;
+    let bestDist = 270;
     for (const g of world.guards) {
       if (!g.alive || g.rx !== world.curRx || g.ry !== world.curRy) continue;
       if (Math.abs(g.y - this.y) > 48) continue;
@@ -544,30 +552,33 @@ export class Prince {
     return best;
   }
 
-  takeDamage(amount, knockDir, world, reason = 'Has caigut en combat.') {
+  takeDamage(amount, knockDir, world, reason = 'Has caigut en combat.', heavy = false) {
     if (!this.alive || this.invulnTimer > 0) return;
     this.hp = Math.max(0, this.hp - amount);
-    this.invulnTimer = 0.72;
-    sound.hit();
-    world.screenShake = 6;
-    world.spawnParticles(world.curRx, world.curRy, this.x, this.y - 36, 12, {
+    this.invulnTimer = 0.65;
+    sound.hit(heavy);
+    world.screenShake = heavy ? 9 : 6;
+    world.spawnParticles(world.curRx, world.curRy, this.x, this.y - 36, heavy ? 18 : 12, {
       color: '#ff493d',
       speedMin: 40,
-      speedMax: 145,
+      speedMax: 155,
       vyBias: -50,
-      life: 0.42,
+      life: 0.45,
     });
+    if (amount >= 2) {
+      world.spawnFloatingText(world.curRx, world.curRy, this.x, this.y - 74, `-${amount} COP PESAT!`, '#ff6154');
+    }
 
     if (this.hp <= 0) {
       this.die(world, reason);
     } else {
       this.state = 'hurt';
-      this.stateTimer = 0.28;
-      this.vx = knockDir * 115;
+      this.stateTimer = heavy ? 0.38 : 0.26;
+      this.vx = knockDir * (heavy ? 160 : 115);
     }
   }
 
-  die(world, reason = 'El destí t\'ha vençut.') {
+  die(world, reason = "El destí t'ha vençut.") {
     if (!this.alive) return;
     this.alive = false;
     this.hp = 0;
@@ -584,6 +595,8 @@ export class Prince {
     this.animTime += dt;
     if (this.attackCooldown > 0) this.attackCooldown -= dt;
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
+    if (this.riposteReady > 0) this.riposteReady = Math.max(0, this.riposteReady - dt);
+    if (this.sheatheCooldown > 0) this.sheatheCooldown = Math.max(0, this.sheatheCooldown - dt);
     if (this.featherTimer > 0) this.featherTimer = Math.max(0, this.featherTimer - dt);
 
     if (!this.alive) {
@@ -603,7 +616,6 @@ export class Prince {
       return;
     }
 
-    // Climbing up animation
     if (this.state === 'climb') {
       this.stateTimer += dt;
       const dur = 0.34;
@@ -612,7 +624,6 @@ export class Prince {
       this.x = this.climbStartX + (this.hangTarget.standX - this.climbStartX) * ease;
       this.y = this.climbStartY + (this.hangTarget.standY - this.climbStartY) * ease;
       if (t >= 1) {
-        // Handle vertical room transition if ledge was in upper room!
         if (this.hangTarget.ry !== world.curRy) {
           world.curRy = this.hangTarget.ry;
           world.roomFlash = 0.22;
@@ -630,7 +641,6 @@ export class Prince {
       return;
     }
 
-    // Hanging from a ledge
     if (this.state === 'hang') {
       this.stateTimer += dt;
       this.vx = 0;
@@ -642,27 +652,22 @@ export class Prince {
         this.climbStartY = this.y;
         sound.grab();
       } else if (input.downPressed || (input.down && this.stateTimer > 0.16)) {
-        // Safe drop from ledge!
         this.state = 'fall';
         this.grounded = false;
-        this.fallStartY = this.y; // Hanging already lowers you by ~64px, so 1-floor drop is tiny!
+        this.fallStartY = this.y;
         this.hangTarget = null;
         this.vy = 20;
       }
       return;
     }
 
-    // Drinking / pickup animation
     if (this.state === 'drink') {
       this.stateTimer -= dt;
       this.vx = 0;
-      if (this.stateTimer <= 0) {
-        this.state = 'idle';
-      }
+      if (this.stateTimer <= 0) this.state = 'idle';
       return;
     }
 
-    // Hurt stagger
     if (this.state === 'hurt') {
       this.stateTimer -= dt;
       this._moveHorizontal(dt, world);
@@ -677,33 +682,31 @@ export class Prince {
       return;
     }
 
-    // Auto-engage sword duel when near an active guard
+    // Auto-engage sword duel when approaching a live guard
     const guard = this.getActiveGuard(world);
-    if (guard && this.hasSword && this.grounded && !this.swordDrawn && this.state !== 'crouch') {
+    if (guard && this.hasSword && this.grounded && !this.swordDrawn && this.sheatheCooldown <= 0 && this.state !== 'crouch') {
       this.swordDrawn = true;
+      this.zone = ZONE.MID;
       this.dir = guard.x >= this.x ? 1 : -1;
       sound.swordDraw();
     } else if (!guard && this.swordDrawn && this.grounded && this.state === 'duel') {
-      // Sheathe automatically if guard is gone/dead
-      if (input.downPressed || Math.abs(this.vx) < 1) {
-        // Keep drawn briefly or sheathe after guard dies
-        this.swordDrawn = false;
-        this.state = 'idle';
-      }
+      this.swordDrawn = false;
+      this.state = 'idle';
     }
 
-    // Manual draw/sheathe
+    // Manual draw sword
     if (input.attackPressed && this.hasSword && this.grounded && !this.swordDrawn) {
       this.swordDrawn = true;
+      this.zone = ZONE.MID;
       sound.swordDraw();
     }
 
-    // Sword Attack & Parry states
+    // Sword Attack state
     if (this.state === 'attack') {
       this.stateTimer -= dt;
       this.vx *= Math.pow(0.04, dt);
       this._moveHorizontal(dt, world);
-      if (!this.attackHitDone && this.stateTimer < 0.22 && this.stateTimer > 0.08) {
+      if (!this.attackHitDone && this.stateTimer < 0.21 && this.stateTimer > 0.06) {
         this._checkSwordHit(world);
       }
       if (this.stateTimer <= 0) {
@@ -712,6 +715,7 @@ export class Prince {
       return;
     }
 
+    // Active Parry state
     if (this.state === 'parry') {
       this.stateTimer -= dt;
       this.parryWindow = Math.max(0, this.stateTimer);
@@ -723,67 +727,75 @@ export class Prince {
       return;
     }
 
-    // DUEL STANCE CONTROLS
+    // =========================================================================
+    // 3-ZONE TACTICAL DUEL STANCE (ALT / MIG / BAIX)
+    // =========================================================================
     if (this.swordDrawn && this.grounded) {
       if (guard) {
         this.dir = guard.x >= this.x ? 1 : -1;
       }
-      if (input.downPressed) {
-        // Sheathe to flee
+
+      // Select active guard/attack height cleanly with Up / Neutral / Down (or 1/2/3)
+      if (input.up) this.zone = ZONE.HIGH;
+      else if (input.down) this.zone = ZONE.LOW;
+      else this.zone = ZONE.MID;
+
+      if (input.sheathePressed) {
         this.swordDrawn = false;
+        this.sheatheCooldown = 1.6;
         this.state = 'idle';
-      } else if ((input.attackPressed || input.carefulPressed) && this.attackCooldown <= 0) {
+        return;
+      }
+
+      if ((input.attackPressed || input.carefulPressed) && this.attackCooldown <= 0) {
+        const isRiposte = this.riposteReady > 0;
         this.state = 'attack';
-        this.stateTimer = 0.32;
-        this.attackCooldown = 0.36;
+        this.attackZone = this.zone;
+        this.stateTimer = isRiposte ? 0.26 : 0.31;
+        this.attackCooldown = isRiposte ? 0.28 : 0.42;
         this.attackHitDone = false;
-        this.vx = this.dir * 85;
-        sound.swordSwing();
+        this.riposteReady = 0;
+        this.vx = this.dir * (isRiposte ? 115 : 80);
+        sound.swordSwing(isRiposte);
         return;
-      } else if (input.upPressed || input.parryPressed) {
+      }
+
+      if (input.parryPressed) {
         this.state = 'parry';
-        this.stateTimer = 0.34;
-        this.parryWindow = 0.34;
-        this.vx = -this.dir * 35;
+        this.parryZone = this.zone;
+        this.stateTimer = 0.38;
+        this.parryWindow = 0.38;
+        this.vx = -this.dir * 26;
         return;
-      } else {
-        this.state = 'duel';
-        let move = 0;
-        if (input.left) move -= 1;
-        if (input.right) move += 1;
-        this.vx = move * DUEL_SPEED;
-        if (move !== 0) {
-          this.stepAccum += Math.abs(this.vx) * dt;
-          if (this.stepAccum > 28) {
-            this.stepAccum = 0;
-            sound.step(true);
-          }
+      }
+
+      this.state = 'duel';
+      let move = 0;
+      if (input.left) move -= 1;
+      if (input.right) move += 1;
+      this.vx = move * DUEL_SPEED;
+      if (move !== 0) {
+        this.stepAccum += Math.abs(this.vx) * dt;
+        if (this.stepAccum > 28) {
+          this.stepAccum = 0;
+          sound.step(true);
         }
       }
     } else if (this.grounded) {
+      // =======================================================================
       // NORMAL EXPLORATION CONTROLS
-      // Check exit door entry
-      if (input.upPressed && this._tryEnterExitDoor(world)) {
-        return;
-      }
-
-      // Check item pickup / potion drink with Down
-      if (input.downPressed && this._tryInteractItem(world)) {
-        return;
-      }
-
-      // Check safe ledge climb-down with Down near an open edge!
-      if (input.downPressed && this._tryClimbDownLedge(world)) {
-        return;
-      }
+      // =======================================================================
+      if (input.upPressed && this._tryEnterExitDoor(world)) return;
+      if (input.downPressed && this._tryInteractItem(world)) return;
+      if (input.downPressed && this._tryClimbDownLedge(world)) return;
 
       const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
       if (input.down && moveDir === 0) {
         this.state = 'crouch';
         this.vx = 0;
-      } else if (input.upPressed) {
-        // Jump! Standing vertical jump, forward hop, or running leap!
+      } else if (input.upPressed || input.parryPressed) {
+        // Jump (Up / W / Space when not in duel)
         if (Math.abs(this.vx) > 115 && moveDir === this.dir) {
           this.vx = this.dir * RUN_JUMP_VX;
           this.vy = RUN_JUMP_VY;
@@ -802,7 +814,6 @@ export class Prince {
       } else if (moveDir !== 0) {
         this.dir = moveDir;
         const speed = input.careful ? WALK_SPEED : RUN_SPEED;
-        // Careful step stops safely at a cliff edge!
         if (input.careful && this._isEdgeAhead(world, moveDir)) {
           this.vx = 0;
           this.state = 'idle';
@@ -822,17 +833,13 @@ export class Prince {
       }
     } else {
       // AIRBORNE
-      // Slight air control for responsive modern feel
       const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       if (moveDir !== 0 && Math.abs(this.vx) < 95) {
         this.vx += moveDir * 140 * dt;
       }
 
-      // Check Ledge Grab when holding Up or Shift (or pressing Up while rising/near apex)
-      if ((input.up || input.careful) && this.vy > -180 && this.vy < 260) {
-        if (this._tryGrabLedge(world)) {
-          return;
-        }
+      if ((input.up || input.careful || input.parry) && this.vy > -180 && this.vy < 260) {
+        if (this._tryGrabLedge(world)) return;
       }
 
       const grav = this.featherTimer > 0 && this.vy > 0 ? GRAVITY * 0.24 : GRAVITY;
@@ -841,7 +848,6 @@ export class Prince {
       this.state = this.vy < 0 ? 'jump' : 'fall';
     }
 
-    // Apply movement & collisions
     this._moveHorizontal(dt, world);
     this._moveVertical(dt, world);
 
@@ -883,11 +889,10 @@ export class Prince {
         const rm = world.getRoom(world.curRx, world.curRy);
         if (rm && rm.hint) world.showMessage(rm.hint, 3.2);
       } else {
-        this.die(world, 'Has caigut a l\'abisme de les masmorres!');
+        this.die(world, "Has caigut a l'abisme de les masmorres!");
       }
     }
 
-    // Check floor hazards (loose tiles, spikes, chompers)
     this._checkHazards(world, input);
   }
 
@@ -910,7 +915,6 @@ export class Prince {
           this.vx = 0;
           return;
         }
-        // Closed iron gate sits on the right-center side of its tile
         if (ch === TILE.GATE && world.isBlockingGate(world.curRx, world.curRy, col, r)) {
           const gateX = col * TILE_W + TILE_W * 0.5;
           const prevEdge = this.vx > 0 ? this.x + halfW : this.x - halfW;
@@ -932,7 +936,6 @@ export class Prince {
     const col = Math.max(0, Math.min(COLS - 1, Math.floor(this.x / TILE_W)));
 
     if (this.grounded) {
-      // Check if floor still exists under feet (check left and right edge of narrow feet)
       const r = Math.max(0, Math.min(ROWS - 1, Math.floor((this.y - 4) / TILE_H)));
       const leftCol = Math.max(0, Math.min(COLS - 1, Math.floor((this.x - 7) / TILE_W)));
       const rightCol = Math.max(0, Math.min(COLS - 1, Math.floor((this.x + 7) / TILE_W)));
@@ -948,7 +951,6 @@ export class Prince {
 
     this.y += this.vy * dt;
 
-    // Ceiling bump
     if (this.vy < 0) {
       const headY = this.y - PRINCE_H;
       const headRow = Math.floor(headY / TILE_H);
@@ -962,7 +964,6 @@ export class Prince {
       }
     }
 
-    // Floor landing
     if (this.vy >= 0) {
       for (let r = 0; r < ROWS; r++) {
         const fy = floorY(r);
@@ -979,7 +980,6 @@ export class Prince {
             this.grounded = true;
             const fallDist = this.y - this.fallStartY;
 
-            // Spikes kill immediately on hard landing!
             if (tC === TILE.SPIKES && fallDist > 26 && this.featherTimer <= 0) {
               const sp = world.spikes.get(keyOf(world.curRx, world.curRy, col, r));
               if (sp) { sp.timer = 1.6; sp.ext = 1; }
@@ -1015,11 +1015,9 @@ export class Prince {
   }
 
   _tryGrabLedge(world) {
-    // Prince hands reach ~86px above feet
     const handY = this.y - PRINCE_H - 18;
     const dirsToCheck = [this.dir, -this.dir];
 
-    // Check floors in current room (r = 0,1,2) AND row 2 of the room directly above!
     const candidates = [
       { ry: world.curRy, row: 0, fy: floorY(0) },
       { ry: world.curRy, row: 1, fy: floorY(1) },
@@ -1030,11 +1028,9 @@ export class Prince {
     }
 
     for (const cand of candidates) {
-      // Hands must be near the target floor surface
       if (Math.abs(handY - cand.fy) > 26) continue;
 
       const curCol = Math.max(0, Math.min(COLS - 1, Math.floor(this.x / TILE_W)));
-      // Current column at target floor must be open air so Prince isn't clipping through a ceiling
       const aboveMe = world.getTile(world.curRx, cand.ry, curCol, cand.row);
       if (aboveMe !== TILE.AIR) continue;
 
@@ -1043,7 +1039,6 @@ export class Prince {
         if (ledgeCol < 0 || ledgeCol >= COLS) continue;
         const ledgeTile = world.getTile(world.curRx, cand.ry, ledgeCol, cand.row);
         if (!hasFloor(ledgeTile)) continue;
-        // Don't climb into a closed gate
         if (ledgeTile === TILE.GATE && world.isBlockingGate(world.curRx, cand.ry, ledgeCol, cand.row)) continue;
 
         const edgeX = d === 1 ? ledgeCol * TILE_W : (ledgeCol + 1) * TILE_W;
@@ -1075,14 +1070,12 @@ export class Prince {
     const col = Math.max(0, Math.min(COLS - 1, Math.floor(this.x / TILE_W)));
     const fy = floorY(r);
 
-    // Check left and right neighboring tiles for an open shaft
     for (const d of [this.dir, -this.dir]) {
       const dropCol = col + d;
       if (dropCol < 0 || dropCol >= COLS) continue;
       if (world.getTile(world.curRx, world.curRy, dropCol, r) !== TILE.AIR) continue;
       const edgeX = d === 1 ? dropCol * TILE_W : (dropCol + 1) * TILE_W;
       if (Math.abs(this.x - edgeX) <= 28) {
-        // Turn to face the ledge and hang safely!
         this.dir = -d;
         this.grounded = false;
         this.state = 'hang';
@@ -1117,7 +1110,7 @@ export class Prince {
         if (it.type === 'sword') {
           this.hasSword = true;
           sound.swordPickup();
-          world.showMessage('Has recuperat la teva espasa! Prem F per atacar.', 4.0);
+          world.showMessage('Has recuperat la teva espasa! ↑/↓ apunta, F ataca, Espai para.', 4.5);
           world.spawnParticles(world.curRx, world.curRy, it.x, it.y - 16, 18, {
             color: '#ffe496',
             speedMin: 30,
@@ -1149,9 +1142,9 @@ export class Prince {
             life: 0.7,
           });
         } else if (it.type === 'feather_potion') {
-          this.featherTimer = 18;
+          this.featherTimer = 20;
           sound.potion(true);
-          world.showMessage('Poció de Ploma: caiguda suau durant 18 segons!', 3.6);
+          world.showMessage('Poció de Ploma: caiguda suau durant 20 segons!', 3.6);
           world.spawnParticles(world.curRx, world.curRy, this.x, this.y - 36, 18, {
             color: '#6ce2ff',
             speedMin: 25,
@@ -1181,7 +1174,7 @@ export class Prince {
       world.showMessage('NIVELL COMPLETAT!', 3.0);
       return true;
     }
-    world.showMessage('La porta està tancada! Cerca la llosa que l\'obre.', 2.5);
+    world.showMessage("La porta està tancada! Cerca la llosa que l'obre.", 2.5);
     return false;
   }
 
@@ -1190,13 +1183,28 @@ export class Prince {
       if (!g.alive || g.rx !== world.curRx || g.ry !== world.curRy) continue;
       if (Math.abs(g.y - this.y) > 36) continue;
       const dx = (g.x - this.x) * this.dir;
-      if (dx > 10 && dx < 72) {
+      if (dx > 10 && dx < 76) {
         this.attackHitDone = true;
-        if (g.state === 'parry' || (g.parryChance > 0 && Math.random() < g.parryChance && g.state === 'duel')) {
-          // Guard parried!
-          g.triggerParry(world, this);
+
+        // If guard is staggered from a Perfect Parry, hit ALWAYS lands cleanly (bonus riposte!)
+        if (g.state === 'stagger') {
+          g.takeDamage(1, this.dir, world, true);
+          world.spawnFloatingText(world.curRx, world.curRy, g.x, g.y - 72, 'CONTRAATAC!', '#ffe27a');
+          return;
+        }
+
+        // Check if guard blocks our attack zone!
+        const sameZone = g.guardZone === this.attackZone;
+        const canBlock = g.state === 'duel' || g.state === 'parry';
+        const blockRoll = sameZone ? g.zoneBlockChance : g.offZoneParryChance;
+
+        if (canBlock && Math.random() < blockRoll) {
+          g.triggerParry(world, this, this.attackZone);
         } else {
-          g.takeDamage(1, this.dir, world);
+          g.takeDamage(1, this.dir, world, false);
+          // Guard learns from getting hit and immediately shifts guard toward that zone!
+          g.guardZone = this.attackZone;
+          g.stanceTimer = g.stanceInterval * 0.7;
         }
         return;
       }
@@ -1209,7 +1217,6 @@ export class Prince {
     const row = Math.max(0, Math.min(ROWS - 1, Math.floor((this.y - 6) / TILE_H)));
     const k = keyOf(world.curRx, world.curRy, col, row);
 
-    // Loose floor tile
     if (this.grounded) {
       const lt = world.loose.get(k);
       if (lt && !lt.shaking && !lt.fallen) {
@@ -1218,7 +1225,6 @@ export class Prince {
       }
     }
 
-    // Spikes
     const sp = world.spikes.get(k);
     if (sp && this.grounded) {
       const tileCenter = col * TILE_W + TILE_W * 0.5;
@@ -1228,23 +1234,91 @@ export class Prince {
           if (sp.timer <= 0) sound.spikes();
           sp.timer = 1.6;
           sp.ext = 1;
-          this.die(world, 'Les punxes t\'han travessat! Fes servir Shift o salta.');
+          this.die(world, "Les punxes t'han travessat! Fes servir Shift o salta.");
           return;
         }
       }
     }
 
-    // Chompers
     const ch = world.chompers.get(k);
     if (ch && ch.closed > 0.72) {
       const bladeX = col * TILE_W + TILE_W * 0.5;
       const bladeBottom = floorY(row);
       if (Math.abs(this.x - bladeX) < 15 && this.y > bladeBottom - 56 && this.y <= bladeBottom + 8) {
-        this.die(world, 'La guillotina t\'ha partit en dos!');
+        this.die(world, "La guillotina t'ha partit en dos!");
       }
     }
   }
 }
+
+const GUARD_PROFILES = {
+  guard: {
+    hp: 3,
+    speed: 62,
+    windup: 0.48,
+    heavyChance: 0,
+    zoneBlockChance: 0.72,
+    offZoneParryChance: 0.08,
+    riposteChance: 0.22,
+    stanceInterval: 1.75,
+    attackCd: 0.92,
+  },
+  captain: {
+    hp: 4,
+    speed: 70,
+    windup: 0.42,
+    heavyChance: 0.2,
+    zoneBlockChance: 0.85,
+    offZoneParryChance: 0.14,
+    riposteChance: 0.48,
+    stanceInterval: 1.25,
+    attackCd: 0.78,
+  },
+  skeleton: {
+    hp: 4,
+    speed: 78,
+    windup: 0.37,
+    heavyChance: 0.15,
+    zoneBlockChance: 0.78,
+    offZoneParryChance: 0.18,
+    riposteChance: 0.55,
+    stanceInterval: 1.0,
+    attackCd: 0.66,
+  },
+  veteran: {
+    hp: 5,
+    speed: 74,
+    windup: 0.39,
+    heavyChance: 0.3,
+    zoneBlockChance: 0.9,
+    offZoneParryChance: 0.2,
+    riposteChance: 0.62,
+    stanceInterval: 1.05,
+    attackCd: 0.7,
+  },
+  fat_guard: {
+    hp: 7,
+    speed: 54,
+    windup: 0.52,
+    heavyChance: 0.55,
+    zoneBlockChance: 0.95,
+    offZoneParryChance: 0.26,
+    riposteChance: 0.76,
+    stanceInterval: 1.1,
+    attackCd: 0.74,
+  },
+  vizier: {
+    hp: 7,
+    speed: 78,
+    windup: 0.38,
+    heavyChance: 0.45,
+    zoneBlockChance: 0.92,
+    offZoneParryChance: 0.24,
+    riposteChance: 0.72,
+    stanceInterval: 0.95,
+    attackCd: 0.64,
+  },
+};
 
 export class Guard {
   constructor(rx, ry, def) {
@@ -1252,53 +1326,71 @@ export class Guard {
     this.ry = ry;
     this.x = def.col * TILE_W + TILE_W * 0.5;
     this.y = floorY(def.row);
-    this.homeX = this.x;
     this.dir = def.dir ?? -1;
-    this.hp = def.hp ?? 3;
+    this.rank = def.rank || 'guard';
+    const prof = GUARD_PROFILES[this.rank] || GUARD_PROFILES.guard;
+
+    this.hp = def.hp ?? prof.hp;
     this.maxHp = this.hp;
-    this.rank = def.rank || 'guard'; // guard, captain, vizier
     this.name = def.name || 'Guàrdia';
     this.alive = true;
 
-    this.state = 'idle'; // idle, duel, windup, attack, parry, hurt, dead
+    this.state = 'idle'; // idle, duel, windup, attack, parry, hurt, stagger, dead
     this.stateTimer = 0;
-    this.thinkTimer = 0.4;
-    this.attackCooldown = 0.7;
+    this.attackCooldown = 0.65;
     this.attackHitDone = false;
     this.animTime = Math.random() * 5;
     this.vx = 0;
+    this.stepAccum = 0;
 
-    // Difficulty parameters by rank
-    this.parryChance = this.rank === 'vizier' ? 0.45 : this.rank === 'captain' ? 0.3 : 0.16;
-    this.windupDur = this.rank === 'vizier' ? 0.28 : this.rank === 'captain' ? 0.34 : 0.40;
+    // 3-zone tactical combat properties
+    this.guardZone = ZONE.MID;
+    this.attackZone = ZONE.MID;
+    this.isHeavyAttack = false;
+    this.stanceInterval = prof.stanceInterval;
+    this.stanceTimer = prof.stanceInterval;
+
+    this.moveSpeed = prof.speed;
+    this.windupDur = prof.windup;
+    this.heavyChance = prof.heavyChance;
+    this.zoneBlockChance = prof.zoneBlockChance;
+    this.offZoneParryChance = prof.offZoneParryChance;
+    this.riposteChance = prof.riposteChance;
+    this.baseAttackCd = prof.attackCd;
+    this.pendingRiposte = false;
   }
 
-  triggerParry(world, prince) {
+  triggerParry(world, prince, incomingZone) {
+    this.guardZone = incomingZone;
     this.state = 'parry';
-    this.stateTimer = 0.28;
-    this.vx = -this.dir * 45;
-    prince.vx = -prince.dir * 70;
-    sound.swordParry();
+    this.stateTimer = 0.26;
+    this.vx = -this.dir * (this.rank === 'fat_guard' ? 18 : 42);
+    prince.vx = -prince.dir * (this.rank === 'fat_guard' ? 110 : 75);
+    this.pendingRiposte = Math.random() < this.riposteChance;
+    sound.swordBlock();
+
     const midX = (this.x + prince.x) * 0.5;
-    world.spawnParticles(this.rx, this.ry, midX, this.y - 42, 14, {
+    const sparkY = incomingZone === ZONE.HIGH ? this.y - 54 : incomingZone === ZONE.LOW ? this.y - 24 : this.y - 40;
+    world.spawnParticles(this.rx, this.ry, midX, sparkY, 12, {
       color: '#fff0a8',
-      speedMin: 60,
-      speedMax: 180,
-      vyBias: -40,
-      life: 0.32,
-      size: 2.5,
+      speedMin: 55,
+      speedMax: 165,
+      vyBias: -35,
+      life: 0.3,
+      size: 2.4,
     });
+    world.spawnFloatingText(this.rx, this.ry, midX, sparkY - 18, 'BLOQUEJAT!', '#d6c8b2');
   }
 
-  takeDamage(amount, knockDir, world) {
+  takeDamage(amount, knockDir, world, heavy = false) {
     if (!this.alive) return;
     this.hp = Math.max(0, this.hp - amount);
-    sound.hit();
-    world.screenShake = 4;
-    world.spawnParticles(this.rx, this.ry, this.x, this.y - 38, 12, {
-      color: '#ff5c4a',
+    sound.hit(heavy);
+    world.screenShake = heavy ? 6 : 4;
+    world.spawnParticles(this.rx, this.ry, this.x, this.y - 38, 14, {
+      color: this.rank === 'skeleton' ? '#ebe4d1' : '#ff5c4a',
       speedMin: 40,
-      speedMax: 140,
+      speedMax: 145,
       vyBias: -45,
       life: 0.42,
     });
@@ -1308,11 +1400,11 @@ export class Guard {
       this.state = 'dead';
       this.stateTimer = 0;
       this.vx = knockDir * 60;
-      world.showMessage(`Has derrotat: ${this.name}!`, 2.5);
+      world.showMessage(`Has derrotat: ${this.name}!`, 2.8);
     } else {
       this.state = 'hurt';
-      this.stateTimer = 0.32;
-      this.vx = knockDir * 110;
+      this.stateTimer = 0.30;
+      this.vx = knockDir * (this.rank === 'fat_guard' ? 60 : 110);
     }
   }
 
@@ -1338,14 +1430,29 @@ export class Guard {
       return;
     }
 
+    if (this.state === 'stagger') {
+      this.stateTimer -= dt;
+      this._stepHorizontal(dt, world);
+      this.vx *= Math.pow(0.05, dt);
+      if (this.stateTimer <= 0) {
+        this.state = 'duel';
+        this.guardZone = randomOtherZone(this.guardZone);
+      }
+      return;
+    }
+
     if (this.state === 'parry') {
       this.stateTimer -= dt;
       this._stepHorizontal(dt, world);
       this.vx *= Math.pow(0.05, dt);
       if (this.stateTimer <= 0) {
-        // Quick riposte chance after parrying!
-        this.state = 'duel';
-        this.attackCooldown = 0.25;
+        if (this.pendingRiposte && prince.alive && dist < 86) {
+          this.pendingRiposte = false;
+          this._startWindup(prince, true);
+        } else {
+          this.pendingRiposte = false;
+          this.state = 'duel';
+        }
       }
       return;
     }
@@ -1355,10 +1462,10 @@ export class Guard {
       this.vx = 0;
       if (this.stateTimer <= 0) {
         this.state = 'attack';
-        this.stateTimer = 0.28;
+        this.stateTimer = this.isHeavyAttack ? 0.34 : 0.28;
         this.attackHitDone = false;
-        this.vx = this.dir * 80;
-        sound.swordSwing();
+        this.vx = this.dir * (this.isHeavyAttack ? 110 : 80);
+        sound.swordSwing(this.isHeavyAttack);
       }
       return;
     }
@@ -1367,61 +1474,113 @@ export class Guard {
       this.stateTimer -= dt;
       this._stepHorizontal(dt, world);
       this.vx *= Math.pow(0.05, dt);
-      if (!this.attackHitDone && this.stateTimer < 0.2 && this.stateTimer > 0.06) {
+      if (!this.attackHitDone && this.stateTimer < 0.22 && this.stateTimer > 0.06) {
         const pdx = (prince.x - this.x) * this.dir;
-        if (prince.alive && sameFloor && pdx > 8 && pdx < 68) {
+        const reach = this.rank === 'fat_guard' ? 76 : 68;
+        if (prince.alive && sameFloor && pdx > 8 && pdx < reach) {
           this.attackHitDone = true;
-          if (prince.state === 'parry' && prince.parryWindow > 0 && prince.dir === -this.dir) {
-            // Prince parried cleanly!
+          const midX = (this.x + prince.x) * 0.5;
+          const sparkY = this.attackZone === ZONE.HIGH ? this.y - 54 : this.attackZone === ZONE.LOW ? this.y - 24 : this.y - 40;
+
+          // 1. Check Prince ACTIVE PERFECT PARRY in matching zone!
+          if (prince.state === 'parry' && prince.parryWindow > 0 && prince.dir === -this.dir && prince.parryZone === this.attackZone) {
             sound.swordParry();
-            this.state = 'hurt';
-            this.stateTimer = 0.36;
-            this.vx = -this.dir * 95;
-            prince.attackCooldown = 0.05; // Instant riposte window!
-            const midX = (this.x + prince.x) * 0.5;
-            world.spawnParticles(this.rx, this.ry, midX, this.y - 42, 16, {
-              color: '#fff4b8',
-              speedMin: 70,
-              speedMax: 190,
-              vyBias: -45,
-              life: 0.36,
-              size: 2.6,
+            this.state = 'stagger';
+            this.stateTimer = 0.88;
+            this.vx = -this.dir * (this.rank === 'fat_guard' ? 70 : 105);
+            prince.attackCooldown = 0.04;
+            prince.riposteReady = 0.85;
+            world.screenShake = 5;
+            world.spawnParticles(this.rx, this.ry, midX, sparkY, 22, {
+              color: '#fff4a3',
+              speedMin: 80,
+              speedMax: 220,
+              vyBias: -50,
+              life: 0.42,
+              size: 2.8,
             });
-          } else {
-            prince.takeDamage(1, this.dir, world, `El ${this.name} t'ha derrotat!`);
+            world.spawnFloatingText(this.rx, this.ry, midX, sparkY - 22, 'PARADA PERFECTA!', '#ffe67a');
+            return;
           }
+
+          // 2. Check Prince PASSIVE GUARD BLOCK in matching zone!
+          if (prince.state === 'duel' && prince.dir === -this.dir && prince.zone === this.attackZone) {
+            if (this.isHeavyAttack) {
+              // Heavy strikes smash through passive guard (1 dmg + knockback; must active parry!)
+              sound.swordBlock();
+              prince.takeDamage(1, this.dir, world, `El cop pesat de ${this.name} t'ha trencat la guàrdia!`, true);
+              world.spawnFloatingText(this.rx, this.ry, prince.x, prince.y - 76, 'GUÀRDIA TRENCADA! (ESPAI)', '#ff8c42');
+            } else {
+              sound.swordBlock();
+              prince.vx = this.dir * 85;
+              this.vx = -this.dir * 35;
+              world.spawnParticles(this.rx, this.ry, midX, sparkY, 10, {
+                color: '#d9e6f2',
+                speedMin: 45,
+                speedMax: 130,
+                vyBias: -30,
+                life: 0.25,
+                size: 2.2,
+              });
+              world.spawnFloatingText(this.rx, this.ry, midX, sparkY - 18, 'ATURAT', '#cbe4ff');
+            }
+            return;
+          }
+
+          // 3. Clean Hit!
+          const dmg = this.isHeavyAttack ? 2 : 1;
+          prince.takeDamage(dmg, this.dir, world, `${this.name} t'ha derrotat!`, this.isHeavyAttack);
         }
       }
       if (this.stateTimer <= 0) {
         this.state = 'duel';
-        this.attackCooldown = this.rank === 'vizier' ? 0.58 : this.rank === 'captain' ? 0.72 : 0.88;
+        this.isHeavyAttack = false;
+        this.attackCooldown = this.baseAttackCd * (0.85 + Math.random() * 0.3);
+        this.guardZone = randomOtherZone(this.guardZone);
       }
       return;
     }
 
-    // Engage Prince if on same floor
+    // DUEL ENGAGEMENT
     if (prince.alive && sameFloor && dist < 300) {
       this.state = 'duel';
       this.dir = dx >= 0 ? 1 : -1;
 
-      if (!prince.hasSword && dist < 130 && world.messageTimer <= 0.1) {
-        world.showMessage('No tens espasa! Fuig cap a l\'oest per trobar-ne una!', 2.6);
+      if (!prince.hasSword && dist < 135 && world.messageTimer <= 0.1) {
+        world.showMessage("No tens espasa! Fuig cap a l'oest per trobar-ne una!", 2.6);
       }
 
-      if (dist <= 60 && this.attackCooldown <= 0) {
-        // Telegraphed windup so player can parry!
-        this.state = 'windup';
-        this.stateTimer = this.windupDur;
-        this.vx = 0;
+      // Periodically shift guard zone (smarter guards track Prince's stance!)
+      this.stanceTimer -= dt;
+      if (this.stanceTimer <= 0) {
+        this.stanceTimer = this.stanceInterval * (0.8 + Math.random() * 0.45);
+        if ((this.rank === 'fat_guard' || this.rank === 'vizier' || this.rank === 'veteran') && Math.random() < 0.65) {
+          this.guardZone = prince.zone;
+        } else {
+          this.guardZone = randomOtherZone(this.guardZone);
+        }
+      }
+
+      const engageDist = this.rank === 'fat_guard' ? 68 : 62;
+      if (dist <= engageDist && this.attackCooldown <= 0) {
+        this._startWindup(prince, false);
         return;
       }
 
-      if (dist > 56) {
-        this.vx = this.dir * (this.rank === 'vizier' ? 76 : 62);
-      } else if (dist < 36) {
-        this.vx = -this.dir * 45;
+      if (dist > engageDist - 4) {
+        this.vx = this.dir * this.moveSpeed;
+      } else if (dist < 38) {
+        this.vx = -this.dir * 42;
       } else {
         this.vx = 0;
+      }
+
+      if (Math.abs(this.vx) > 5) {
+        this.stepAccum += Math.abs(this.vx) * dt;
+        if (this.stepAccum > 32) {
+          this.stepAccum = 0;
+          if (this.rank === 'fat_guard') sound.heavyStep();
+        }
       }
       this._stepHorizontal(dt, world);
     } else {
@@ -1430,14 +1589,31 @@ export class Guard {
     }
   }
 
+  _startWindup(prince, isRiposte) {
+    // Pick an attack zone — smarter guards actively aim AWAY from Prince's current guard!
+    if (this.rank === 'guard') {
+      this.attackZone = ZONES[Math.floor(Math.random() * ZONES.length)];
+    } else if (Math.random() < 0.72) {
+      this.attackZone = randomOtherZone(prince.zone);
+    } else {
+      this.attackZone = prince.zone;
+    }
+    this.guardZone = this.attackZone;
+    this.isHeavyAttack = !isRiposte && Math.random() < this.heavyChance;
+    this.state = 'windup';
+    this.stateTimer = this.isHeavyAttack
+      ? this.windupDur + 0.14
+      : (isRiposte ? Math.max(0.32, this.windupDur - 0.06) : this.windupDur);
+    this.vx = 0;
+  }
+
   _stepHorizontal(dt, world) {
     if (this.vx === 0) return;
     const nextX = this.x + this.vx * dt;
     const row = Math.max(0, Math.min(ROWS - 1, Math.floor((this.y - 6) / TILE_H)));
-    const probeX = nextX + (this.vx > 0 ? 14 : -14);
+    const probeX = nextX + (this.vx > 0 ? 15 : -15);
     const col = Math.floor(probeX / TILE_W);
 
-    // Don't walk off room edge, into walls, gates, chompers, spikes, or pits
     if (col < 0 || col >= COLS) {
       this.vx = 0;
       return;

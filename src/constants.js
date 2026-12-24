@@ -21,7 +21,7 @@ export const GRAVITY = 1150;
 export const MAX_FALL_SPEED = 560;
 export const RUN_SPEED = 166;
 export const WALK_SPEED = 58;
-export const DUEL_SPEED = 86;
+export const DUEL_SPEED = 84;
 
 export const STAND_JUMP_VY = -356;
 export const HOP_VX = 138;
@@ -36,6 +36,15 @@ export const FALL_FATAL_DIST = 262; // 3+ stories -> fatal
 // Prince hitbox
 export const PRINCE_W = 20;
 export const PRINCE_H = 66;
+
+// Combat height zones (High / Mid / Low)
+export const ZONE = {
+  HIGH: 'high',
+  MID: 'mid',
+  LOW: 'low',
+};
+
+export const ZONES = [ZONE.HIGH, ZONE.MID, ZONE.LOW];
 
 // Tile codes
 export const TILE = {

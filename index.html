@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Príncep de Pèrsia — Remake Clàssic (1989)</title>
-  <meta name="description" content="Remake jugable al navegador del mític Prince of Persia (1989): masmorres, trampes, salts a cornises i duels d'espasa.">
+  <meta name="description" content="Remake jugable al navegador del mític Prince of Persia (1989): 6 fases progressives, duels tàctics d'espasa (alt/mig/baix), escenes animades i trampes.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -14,7 +14,7 @@
         <span class="brand-emblem" aria-hidden="true">⚔</span>
         <div>
           <h1>PRÍNCEP DE PÈRSIA</h1>
-          <p class="subtitle">Homenatge clàssic · 1989</p>
+          <p class="subtitle">Homenatge clàssic · 6 fases</p>
         </div>
       </div>
 
@@ -23,8 +23,6 @@
           <span class="sr-only">Nivell</span>
           <select id="level-select" title="Triar nivell">
             <option value="0">Nivell 1: Les Masmorres</option>
-            <option value="1">Nivell 2: Galeries de les Fulles</option>
-            <option value="2">Nivell 3: La Torre del Visir</option>
           </select>
         </label>
         <button id="btn-restart" class="tool-btn" type="button" title="Reiniciar nivell (R)">↺ Reiniciar</button>
@@ -44,15 +42,15 @@
             <h2>PRÍNCEP DE PÈRSIA</h2>
             <p class="lore">
               El Gran Visir t'ha tancat a les profunditats del palau.<br>
-              Tens <strong>60 minuts</strong> per escapar de les masmorres, recuperar l'espasa,<br>
-              vèncer la guàrdia i arribar a la Cambra Reial.
+              Tens <strong>60 minuts</strong> per superar <strong>6 nivells</strong>, dominar els duels d'espasa<br>
+              (alt, mig i baix), vèncer el mític <em>Guàrdia Gras</em> i salvar la Princesa.
             </p>
             <div class="title-actions">
               <button id="btn-start" class="primary-btn" type="button">▶ Començar l'aventura</button>
               <button id="btn-title-help" class="secondary-btn" type="button">Veure controls</button>
             </div>
             <p class="quick-keys">
-              <kbd>←</kbd><kbd>→</kbd> Córrer · <kbd>↑</kbd>/<kbd>Espai</kbd> Saltar i agafar-se · <kbd>↓</kbd> Baixar / Beure · <kbd>Shift</kbd> Pas lent · <kbd>F</kbd> Espasa
+              <kbd>←</kbd><kbd>→</kbd> Córrer · <kbd>↑</kbd>/<kbd>↓</kbd> Saltar / Alçada d'espasa · <kbd>F</kbd> Atacar · <kbd>Espai</kbd> Parada · <kbd>Shift</kbd> Pas lent
             </p>
           </div>
         </div>
@@ -75,11 +73,11 @@
       <!-- Compact Control Strip under canvas -->
       <section class="controls-legend" aria-label="Resum de controls">
         <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Moure's</span>
-        <span><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>Espai</kbd> Saltar · Enfilar-se · Bloquejar</span>
-        <span><kbd>↓</kbd> / <kbd>S</kbd> Ajupir-se · Penjar-se · Agafar / Beure</span>
-        <span><kbd>Shift</kbd> Pas prudent (punxes!)</span>
+        <span><kbd>↑</kbd> / <kbd>↓</kbd> Saltar · Baixar · <strong>Alçada d'espasa</strong></span>
         <span><kbd>F</kbd> / <kbd>J</kbd> Atacar</span>
-        <span><kbd>R</kbd> Reiniciar</span>
+        <span><kbd>Espai</kbd> / <kbd>K</kbd> <strong>Parada perfecta</strong></span>
+        <span><kbd>Shift</kbd> Pas prudent (punxes!)</span>
+        <span><kbd>Q</kbd> Enfundar</span>
       </section>
 
       <!-- Touch Controls (Mobile / Tablet) -->
@@ -87,14 +85,15 @@
         <div class="touch-dpad">
           <button class="touch-btn" data-action="left" type="button" aria-label="Esquerra">◀</button>
           <div class="touch-vert">
-            <button class="touch-btn" data-action="up" type="button" aria-label="Amunt / Saltar">▲</button>
-            <button class="touch-btn" data-action="down" type="button" aria-label="Avall / Ajupir-se">▼</button>
+            <button class="touch-btn" data-action="up" type="button" aria-label="Amunt / Alt">▲</button>
+            <button class="touch-btn" data-action="down" type="button" aria-label="Avall / Baix">▼</button>
           </div>
           <button class="touch-btn" data-action="right" type="button" aria-label="Dreta">▶</button>
         </div>
         <div class="touch-actions">
           <button class="touch-btn action-careful" data-action="careful" type="button">PAS</button>
-          <button class="touch-btn action-attack" data-action="attack" type="button">⚔</button>
+          <button class="touch-btn action-parry" data-action="parry" type="button" aria-label="Parar / Saltar">🛡</button>
+          <button class="touch-btn action-attack" data-action="attack" type="button" aria-label="Atacar">⚔</button>
         </div>
       </div>
     </main>
@@ -109,31 +108,31 @@
     <div class="dialog-body">
       <div class="help-grid">
         <div>
-          <h3>Moviment</h3>
+          <h3>Moviment i Exploració</h3>
           <ul>
             <li><kbd>←</kbd> <kbd>→</kbd> o <kbd>A</kbd> <kbd>D</kbd>: Córrer</li>
-            <li><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>Espai</kbd>: Saltar, enfilar-se a una cornisa o creuar la porta de sortida</li>
-            <li><kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd>: <strong>Pas prudent</strong> (pots travessar punxes sense morir i acostar-te a les vores!)</li>
-            <li><kbd>↓</kbd> / <kbd>S</kbd> a una vora: <strong>Penjar-se i baixar</strong> sense fer-te mal</li>
+            <li><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>Espai</kbd>: Saltar, enfilar-se a cornises o creuar la porta</li>
+            <li><kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd>: <strong>Pas prudent</strong> (travessa punxes sense morir!)</li>
+            <li><kbd>↓</kbd> / <kbd>S</kbd> a una vora: <strong>Penjar-se i baixar</strong> sense prendre mal</li>
             <li><kbd>↓</kbd> / <kbd>S</kbd> sobre un objecte: Recollir espasa o beure poció</li>
           </ul>
         </div>
         <div>
-          <h3>Combat d'Espasa</h3>
+          <h3>Combat Tàctic (Alt / Mig / Baix)</h3>
           <ul>
-            <li>Quan tinguis l'espasa i t'acostis a un guàrdia, entraràs en <strong>guàrdia automàticament</strong> (o prem <kbd>F</kbd>).</li>
-            <li><kbd>F</kbd> / <kbd>J</kbd> / <kbd>Ctrl</kbd> (o <kbd>Shift</kbd> en duel): <strong>Estocada</strong></li>
-            <li><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>K</kbd> en duel: <strong>Parada / Bloqueig</strong> (bloqueja el cop del guàrdia i contraataca!)</li>
-            <li><kbd>↓</kbd> en duel: Enfundar l'espasa per fugir</li>
+            <li><kbd>↑</kbd> (mantenir): Apuntar <strong>ALT (▲)</strong> · Neutral: <strong>MIG (▬)</strong> · <kbd>↓</kbd>: <strong>BAIX (▼)</strong></li>
+            <li><kbd>F</kbd> / <kbd>J</kbd> / <kbd>Shift</kbd>: <strong>Atacar</strong> a l'alçada triada. Si piques a la zona que protegeix el guàrdia, et bloquejarà i contraatacarà!</li>
+            <li><kbd>Espai</kbd> / <kbd>K</kbd>: <strong>Parada perfecta</strong>! Prem-ho a l'alçada del cop enemic per desequilibrar-lo i clavar un contraatac segur.</li>
+            <li><kbd>Q</kbd> / <kbd>X</kbd>: Enfundar l'espasa per fugir</li>
           </ul>
         </div>
       </div>
       <div class="tips-box">
-        <strong>Consells clàssics de 1989:</strong>
+        <strong>Consells per vèncer el Guàrdia Gras i el Gran Visir:</strong>
         <ul>
-          <li>Les <strong>lloses esquerdades</strong> cauen al cap d'un instant: corre-hi per sobre o fes-les caure a propòsit!</li>
-          <li>Caure <strong>2 pisos</strong> et treu 1 punt de vida; caure <strong>3 pisos</strong> és mortal. Fes servir <kbd>↓</kbd> a la vora per baixar penjat!</li>
-          <li>Les <strong>pocions vermelles</strong> curen +1 vida; els <strong>flascons grans</strong> augmenten la vida màxima; la <strong>poció blava</strong> et dona caiguda lenta (ploma)!</li>
+          <li>Observa els <strong>3 indicadors (▲ ▬ ▼)</strong> del guàrdia: ataca on <strong>NO</strong> té la guàrdia!</li>
+          <li>Quan l'espasa enemiga brilli en <strong>vermell (cop pesat)</strong>, un bloqueig passiu no n'hi ha prou: fes una <strong>Parada Perfecta (<kbd>Espai</kbd>)</strong> a la seva alçada!</li>
+          <li>Les <strong>lloses esquerdades</strong> cauen al segon i els <strong>elixirs grans</strong> t'augmenten la vida màxima.</li>
         </ul>
       </div>
     </div>

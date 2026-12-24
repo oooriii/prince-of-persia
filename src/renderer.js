@@ -9,6 +9,7 @@ import {
   CANVAS_W,
   CANVAS_H,
   FLOOR_THICKNESS,
+  ZONE,
   TILE,
   floorY,
   hasFloor,
@@ -22,8 +23,6 @@ const PALETTES = {
     bgBot: '#120b08',
     brickA: '#2a1d16',
     brickB: '#231711',
-    mortar: '#140c08',
-    pillar: '#3d2a1f',
     wallFront: '#5a3d2b',
     wallLit: '#78543c',
     wallDark: '#2f1e14',
@@ -38,8 +37,6 @@ const PALETTES = {
     bgBot: '#0f0c18',
     brickA: '#241f38',
     brickB: '#1d182e',
-    mortar: '#110e1c',
-    pillar: '#352d4f',
     wallFront: '#4f426e',
     wallLit: '#6c5c94',
     wallDark: '#29213c',
@@ -49,13 +46,39 @@ const PALETTES = {
     archTrim: '#a68752',
     torchGlow: 'rgba(255, 184, 77, 0.24)',
   },
+  catacomb: {
+    bgTop: '#0f1c1d',
+    bgBot: '#091213',
+    brickA: '#17292b',
+    brickB: '#122124',
+    wallFront: '#2e4a4d',
+    wallLit: '#43696d',
+    wallDark: '#17282a',
+    floorTop: '#648582',
+    floorFront: '#415b59',
+    floorEdge: '#8eb3af',
+    archTrim: '#6f8f7d',
+    torchGlow: 'rgba(110, 230, 195, 0.22)',
+  },
+  fortress: {
+    bgTop: '#21110f',
+    bgBot: '#120807',
+    brickA: '#2e1714',
+    brickB: '#24110f',
+    wallFront: '#592c25',
+    wallLit: '#7a3f35',
+    wallDark: '#2e1410',
+    floorTop: '#9c5a44',
+    floorFront: '#693728',
+    floorEdge: '#cf8063',
+    archTrim: '#b87639',
+    torchGlow: 'rgba(255, 118, 42, 0.28)',
+  },
   tower: {
     bgTop: '#241315',
     bgBot: '#140a0c',
     brickA: '#361c1f',
     brickB: '#2b1518',
-    mortar: '#180b0d',
-    pillar: '#4f282a',
     wallFront: '#6b3634',
     wallLit: '#8f4d45',
     wallDark: '#381919',
@@ -83,14 +106,12 @@ export class Renderer {
     ctx.save();
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
-    // Subtle screen shake on impacts
     if (world.screenShake > 0.1) {
       const sx = (Math.random() - 0.5) * world.screenShake;
       const sy = (Math.random() - 0.5) * world.screenShake;
       ctx.translate(sx, sy);
     }
 
-    // Clip to dungeon viewport
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, VIEW_W, VIEW_H);
@@ -113,13 +134,38 @@ export class Renderer {
     // Draw Prince
     this._drawPrince(ctx, world.prince);
 
-    // Foreground blades (chompers & iron gates)
+    // Draw 3-zone tactical stance indicators during active duels
+    const activeGuard = world.prince.getActiveGuard(world);
+    if (world.prince.alive && world.prince.swordDrawn && activeGuard) {
+      this._drawZoneIndicator(
+        ctx,
+        world.prince.x + world.prince.dir * 26,
+        world.prince.y - 36,
+        world.prince.zone,
+        world.prince.state === 'parry' ? 'parry' : (world.prince.riposteReady > 0 ? 'riposte' : 'prince'),
+        false
+      );
+      if (activeGuard.alive) {
+        const gMode = activeGuard.state === 'windup'
+          ? (activeGuard.isHeavyAttack ? 'heavy_windup' : 'windup')
+          : activeGuard.state === 'stagger'
+            ? 'stagger'
+            : 'guard';
+        this._drawZoneIndicator(
+          ctx,
+          activeGuard.x + activeGuard.dir * (activeGuard.rank === 'fat_guard' ? 32 : 26),
+          activeGuard.y - 36,
+          activeGuard.state === 'windup' || activeGuard.state === 'attack' ? activeGuard.attackZone : activeGuard.guardZone,
+          gMode,
+          activeGuard.isHeavyAttack
+        );
+      }
+    }
+
     this._drawForegroundMechanisms(ctx, world, room);
-
-    // Particles
     this._drawParticles(ctx, world);
+    this._drawFloatingTexts(ctx, world);
 
-    // Soft room transition vignette flash
     if (world.roomFlash > 0) {
       ctx.fillStyle = `rgba(10, 6, 4, ${world.roomFlash * 0.7})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -128,8 +174,62 @@ export class Renderer {
     ctx.restore();
     ctx.restore();
 
-    // Classic bottom status HUD
     this._drawHUD(ctx, world, remainingSeconds);
+  }
+
+  _drawZoneIndicator(ctx, x, centerY, activeZone, mode) {
+    if (mode === 'stagger') return;
+    const zones = [
+      { z: ZONE.HIGH, dy: -16, glyph: '▲' },
+      { z: ZONE.MID, dy: 0, glyph: '▬' },
+      { z: ZONE.LOW, dy: 16, glyph: '▼' },
+    ];
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const item of zones) {
+      const isAct = item.z === activeZone;
+      const py = centerY + item.dy;
+
+      if (isAct) {
+        const pulse = mode === 'heavy_windup' || mode === 'windup' ? 1 + Math.sin(this.time * 36) * 0.25 : 1;
+        let bg = 'rgba(240, 192, 96, 0.28)';
+        let fg = '#ffe48f';
+
+        if (mode === 'parry') {
+          bg = 'rgba(110, 225, 255, 0.45)';
+          fg = '#a8f0ff';
+        } else if (mode === 'riposte') {
+          bg = 'rgba(255, 225, 90, 0.5)';
+          fg = '#ffffff';
+        } else if (mode === 'heavy_windup') {
+          bg = 'rgba(255, 55, 40, 0.62)';
+          fg = '#fff0a3';
+        } else if (mode === 'windup') {
+          bg = 'rgba(255, 165, 45, 0.52)';
+          fg = '#fff5cc';
+        } else if (mode === 'guard') {
+          bg = 'rgba(215, 130, 55, 0.28)';
+          fg = '#f0a85b';
+        }
+
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(x, py, 7.5 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText(item.glyph, x, py + 0.5);
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        ctx.font = '8px monospace';
+        ctx.fillText('·', x, py);
+      }
+    }
+    ctx.restore();
   }
 
   _drawBackdrop(ctx, pal, room) {
@@ -139,7 +239,6 @@ export class Renderer {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    // Stone masonry background pattern per story
     for (let r = 0; r < ROWS; r++) {
       const y0 = r * TILE_H;
       const brickH = 18;
@@ -152,7 +251,6 @@ export class Renderer {
         }
       }
 
-      // Decorative recessed Persian arches on background wall
       for (let c = 1; c < COLS; c += 3) {
         const ch = room.tiles[r][c];
         if (ch === TILE.WALL || ch === TILE.EXIT || ch === TILE.START) continue;
@@ -173,7 +271,6 @@ export class Renderer {
         ctx.stroke();
       }
 
-      // Subtle vertical stone pillars every few tiles
       for (let c = 0; c <= COLS; c += 5) {
         const px = c * TILE_W - 6;
         ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
@@ -189,7 +286,6 @@ export class Renderer {
       const ty = floorY(t.row) - 54;
       const flicker = Math.sin(this.time * 13 + t.col * 2.7 + t.row) * 0.1 + Math.sin(this.time * 23 + t.col) * 0.05;
 
-      // Warm radial light pool
       const radius = 84 + flicker * 24;
       const glow = ctx.createRadialGradient(tx, ty - 8, 4, tx, ty - 8, radius);
       glow.addColorStop(0, pal.torchGlow);
@@ -200,13 +296,11 @@ export class Renderer {
       ctx.arc(tx, ty - 8, radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Iron wall bracket
       ctx.fillStyle = '#382c26';
       ctx.fillRect(tx - 3, ty, 6, 18);
       ctx.fillStyle = '#57463c';
       ctx.fillRect(tx - 6, ty - 2, 12, 4);
 
-      // Animated layered flame
       const fh = 14 + flicker * 14;
       ctx.fillStyle = '#ff6b1a';
       ctx.beginPath();
@@ -246,7 +340,6 @@ export class Renderer {
     const w = 44;
     const h = 76;
 
-    // Ornate stone outer frame
     ctx.fillStyle = pal.archTrim;
     ctx.beginPath();
     ctx.moveTo(cx - w / 2 - 5, fy);
@@ -257,7 +350,6 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
 
-    // Inner dark doorway (stairs ascending for Exit!)
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(cx - w / 2, fy);
@@ -269,7 +361,6 @@ export class Renderer {
     ctx.clip();
 
     if (isExit) {
-      // Glowing golden staircase behind exit door
       const g = ctx.createLinearGradient(cx, fy - h, cx, fy);
       g.addColorStop(0, '#ffd87a');
       g.addColorStop(0.5, '#7a4b21');
@@ -277,7 +368,6 @@ export class Renderer {
       ctx.fillStyle = g;
       ctx.fillRect(cx - w / 2, fy - h - 6, w, h + 6);
 
-      // Stone steps
       for (let s = 0; s < 5; s++) {
         ctx.fillStyle = `rgba(255, 224, 150, ${0.14 + s * 0.06})`;
         ctx.fillRect(cx - w / 2 + s * 3, fy - 12 - s * 11, w - s * 6, 4);
@@ -287,12 +377,10 @@ export class Renderer {
       ctx.fillRect(cx - w / 2, fy - h - 6, w, h + 6);
     }
 
-    // Heavy wooden/iron door shutter sliding upward as openRatio increases
     const shutterBottom = fy - openRatio * (h - 6);
     ctx.fillStyle = isExit ? '#52321e' : '#3a2417';
     ctx.fillRect(cx - w / 2, shutterBottom - h, w, h);
 
-    // Gold rivets & planks on door
     ctx.strokeStyle = '#24140b';
     ctx.lineWidth = 2;
     for (let px = cx - w / 2 + 9; px < cx + w / 2; px += 9) {
@@ -305,7 +393,6 @@ export class Renderer {
     ctx.fillRect(cx - w / 2, shutterBottom - 8, w, 4);
     ctx.restore();
 
-    // Prompt glyph above open exit
     if (isExit && openRatio > 0.78) {
       const bob = Math.sin(this.time * 5) * 3;
       ctx.fillStyle = '#ffe38f';
@@ -324,17 +411,14 @@ export class Renderer {
         const fy = floorY(r);
 
         if (isWall(ch)) {
-          // Thick architectural sandstone block wall
           ctx.fillStyle = pal.wallFront;
           ctx.fillRect(x, y0, TILE_W, TILE_H);
-          // Beveled stone courses
           ctx.fillStyle = pal.wallLit;
           ctx.fillRect(x, y0, TILE_W, 4);
           ctx.fillRect(x + 2, y0 + 2, 4, TILE_H - 4);
           ctx.fillStyle = pal.wallDark;
           ctx.fillRect(x + TILE_W - 5, y0, 5, TILE_H);
           ctx.fillRect(x, y0 + TILE_H - 5, TILE_W, 5);
-          // Stone block lines
           ctx.strokeStyle = 'rgba(0,0,0,0.32)';
           ctx.lineWidth = 1.5;
           for (let by = y0 + 22; by < y0 + TILE_H; by += 22) {
@@ -361,7 +445,6 @@ export class Renderer {
         const fx = x + shakeX;
         const py = fy + shakeY;
 
-        // 3D top depth lip (classic PoP perspective)
         ctx.fillStyle = pal.floorTop;
         ctx.beginPath();
         ctx.moveTo(fx, py);
@@ -371,18 +454,15 @@ export class Renderer {
         ctx.closePath();
         ctx.fill();
 
-        // Front stone slab face
         ctx.fillStyle = pal.floorFront;
         ctx.fillRect(fx, py, TILE_W, FLOOR_THICKNESS);
 
-        // Highlight & mortar seam
         ctx.fillStyle = pal.floorEdge;
         ctx.fillRect(fx, py, TILE_W, 2);
         ctx.fillStyle = 'rgba(0,0,0,0.38)';
         ctx.fillRect(fx, py + FLOOR_THICKNESS - 3, TILE_W, 3);
         ctx.fillRect(fx + TILE_W - 1, py, 1, FLOOR_THICKNESS);
 
-        // Cracks for Loose tiles
         if (ch === TILE.LOOSE) {
           ctx.strokeStyle = '#1d120c';
           ctx.lineWidth = 1.6;
@@ -396,7 +476,6 @@ export class Renderer {
           ctx.stroke();
         }
 
-        // Pressure plate raised stone cap
         if (ch === TILE.PLATE_OPEN || ch === TILE.PLATE_CLOSE) {
           const pl = world.plates.get(keyOf(world.curRx, world.curRy, c, r));
           const lift = pl ? (1 - pl.pressDepth) * 4.5 : 4.5;
@@ -406,16 +485,13 @@ export class Renderer {
           ctx.fillRect(fx + 10, py - 4 - lift, TILE_W - 20, 1.5);
         }
 
-        // Retractable spikes
         if (ch === TILE.SPIKES) {
           const sp = world.spikes.get(keyOf(world.curRx, world.curRy, c, r));
           const ext = sp ? sp.ext : 0;
-          // Dark floor slits (visible warning!)
           ctx.fillStyle = '#0f0907';
           for (let sx = fx + 12; sx <= fx + TILE_W - 12; sx += 13) {
             ctx.fillRect(sx - 3, py - 3, 6, 3);
           }
-          // Metallic tips peeking slightly (or fully extended!)
           const spikeH = 5 + ext * 26;
           for (let sx = fx + 12; sx <= fx + TILE_W - 12; sx += 13) {
             ctx.fillStyle = ext > 0.4 ? '#e6eef5' : '#9aa5b0';
@@ -425,7 +501,6 @@ export class Renderer {
             ctx.lineTo(sx + 3.5, py - 1);
             ctx.closePath();
             ctx.fill();
-            // Crimson tip glint
             if (ext > 0.6) {
               ctx.fillStyle = '#d93829';
               ctx.fillRect(sx - 1, py - spikeH, 2, 5);
@@ -444,7 +519,6 @@ export class Renderer {
         const fy = floorY(r);
         const topY = r * TILE_H;
 
-        // Portcullis Iron Gate
         if (ch === TILE.GATE) {
           const gate = world.gates.get(keyOf(world.curRx, world.curRy, c, r));
           const open = gate ? gate.open : 0;
@@ -452,21 +526,17 @@ export class Renderer {
           const maxH = fy - topY - 4;
           const bottomY = fy - open * (maxH - 12);
 
-          // Stone lintel housing at top
           ctx.fillStyle = '#3a2c24';
           ctx.fillRect(gateX - 10, topY, 20, 10);
 
-          // Iron bars
           ctx.fillStyle = '#6f7c87';
           ctx.fillRect(gateX - 6, topY + 6, 4, Math.max(8, bottomY - topY - 6));
           ctx.fillRect(gateX + 2, topY + 6, 4, Math.max(8, bottomY - topY - 6));
 
-          // Horizontal crossbars & bottom spikes
           ctx.fillStyle = '#48525c';
           for (let by = bottomY - 12; by > topY + 12; by -= 16) {
             ctx.fillRect(gateX - 9, by, 18, 4);
           }
-          // Spiked bottom edge
           ctx.fillStyle = '#9aa8b5';
           for (const ox of [-5, 0, 5]) {
             ctx.beginPath();
@@ -478,19 +548,16 @@ export class Renderer {
           }
         }
 
-        // Slicing Chomper Guillotine
         if (ch === TILE.CHOMPER) {
           const cp = world.chompers.get(keyOf(world.curRx, world.curRy, c, r));
           const closed = cp ? cp.closed : 0;
           const cx = x + TILE_W * 0.5;
           const travel = closed * 20;
 
-          // Left & right stone housings
           ctx.fillStyle = '#40342e';
           ctx.fillRect(cx - 24, fy - 76, 8, 76);
           ctx.fillRect(cx + 16, fy - 76, 8, 76);
 
-          // Left serrated blade moving right
           ctx.fillStyle = '#c4cfd9';
           ctx.beginPath();
           ctx.moveTo(cx - 18, fy - 70);
@@ -503,7 +570,6 @@ export class Renderer {
           ctx.closePath();
           ctx.fill();
 
-          // Right serrated blade moving left
           ctx.fillStyle = '#a2b0bd';
           ctx.beginPath();
           ctx.moveTo(cx + 18, fy - 70);
@@ -538,7 +604,6 @@ export class Renderer {
       const y = it.y;
 
       if (it.type === 'sword') {
-        // Gleaming Persian scimitar on ground
         const glow = ctx.createRadialGradient(x, y - 10, 2, x, y - 10, 26);
         glow.addColorStop(0, 'rgba(255, 224, 130, 0.35)');
         glow.addColorStop(1, 'rgba(0,0,0,0)');
@@ -550,14 +615,12 @@ export class Renderer {
         ctx.save();
         ctx.translate(x, y - 8 + pulse * 0.4);
         ctx.rotate(-0.18);
-        // Curved blade
         ctx.strokeStyle = '#eef5ff';
         ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(-14, 2);
         ctx.quadraticCurveTo(4, -2, 20, -9);
         ctx.stroke();
-        // Gold hilt
         ctx.fillStyle = '#e5b242';
         ctx.fillRect(-16, -3, 4, 10);
         ctx.fillStyle = '#733822';
@@ -571,7 +634,6 @@ export class Renderer {
         const colMain = isFeather ? '#39b8ff' : isBig ? '#ff5938' : '#d92b2b';
         const colHi = isFeather ? '#b3eeff' : isBig ? '#ffcf80' : '#ff8a80';
 
-        // Glow
         const glow = ctx.createRadialGradient(x, y - 10, 2, x, y - 10, isBig ? 24 : 18);
         glow.addColorStop(0, isFeather ? 'rgba(80,210,255,0.34)' : 'rgba(255,70,50,0.32)');
         glow.addColorStop(1, 'rgba(0,0,0,0)');
@@ -580,22 +642,18 @@ export class Renderer {
         ctx.arc(x, y - 10, isBig ? 24 : 18, 0, Math.PI * 2);
         ctx.fill();
 
-        // Flask body
         const r = isBig ? 8.5 : 6.2;
         ctx.fillStyle = colMain;
         ctx.beginPath();
         ctx.arc(x, y - r - 1, r, 0, Math.PI * 2);
         ctx.fill();
-        // Neck
         ctx.fillStyle = '#c4cfd6';
         ctx.fillRect(x - 2.5, y - r * 2 - 5, 5, 5);
-        // Glass specular highlight
         ctx.fillStyle = colHi;
         ctx.beginPath();
         ctx.arc(x - r * 0.32, y - r - 2.5, r * 0.28, 0, Math.PI * 2);
         ctx.fill();
 
-        // Rising bubble sparkle
         const by = y - r * 2 - 8 - ((this.time * 18 + it.bobPhase * 5) % 10);
         ctx.fillStyle = colHi;
         ctx.fillRect(x + Math.sin(this.time * 4) * 3, by, 2, 2);
@@ -613,16 +671,37 @@ export class Renderer {
     ctx.fillText(text, x, y);
   }
 
+  _zonePose(zone, mode) {
+    // Returns { armFront, swordAngle, bodyOffset } for High / Mid / Low combat clarity
+    if (mode === 'attack') {
+      if (zone === ZONE.HIGH) return { armFront: -0.75, swordAngle: -0.35, bodyOffset: 1 };
+      if (zone === ZONE.LOW) return { armFront: 0.45, swordAngle: 0.35, bodyOffset: 9 };
+      return { armFront: -0.08, swordAngle: 0.04, bodyOffset: 4 };
+    }
+    if (mode === 'parry') {
+      if (zone === ZONE.HIGH) return { armFront: -1.45, swordAngle: -1.6, bodyOffset: 0 };
+      if (zone === ZONE.LOW) return { armFront: 0.25, swordAngle: 1.05, bodyOffset: 7 };
+      return { armFront: -0.95, swordAngle: -1.3, bodyOffset: 2 };
+    }
+    if (mode === 'windup') {
+      if (zone === ZONE.HIGH) return { armFront: -1.75, swordAngle: -2.05, bodyOffset: -1 };
+      if (zone === ZONE.LOW) return { armFront: 0.65, swordAngle: 0.95, bodyOffset: 8 };
+      return { armFront: -1.15, swordAngle: -1.45, bodyOffset: 2 };
+    }
+    // Duel idle stance
+    if (zone === ZONE.HIGH) return { armFront: -0.95, swordAngle: -0.92, bodyOffset: 1 };
+    if (zone === ZONE.LOW) return { armFront: 0.28, swordAngle: 0.42, bodyOffset: 6 };
+    return { armFront: -0.35, swordAngle: -0.26, bodyOffset: 3 };
+  }
+
   _drawPrince(ctx, p) {
     ctx.save();
     ctx.translate(p.x, p.y);
 
-    // Subtle blink when invulnerable
     if (p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0 && p.alive) {
       ctx.globalAlpha = 0.55;
     }
 
-    // Feather fall aura
     if (p.featherTimer > 0 && p.alive) {
       ctx.strokeStyle = 'rgba(110, 230, 255, 0.45)';
       ctx.lineWidth = 2;
@@ -631,7 +710,6 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Walking into exit door fade
     if (p.state === 'exit') {
       ctx.globalAlpha = Math.max(0, 1 - p.stateTimer * 1.15);
       ctx.translate(0, -p.stateTimer * 16);
@@ -646,7 +724,6 @@ export class Renderer {
       return;
     }
 
-    // Articulated pose calculation
     const t = p.animTime;
     let bodyY = 0;
     let lean = 0;
@@ -681,7 +758,6 @@ export class Renderer {
       armFront = -1.25;
     } else if (p.state === 'hang') {
       bodyY = -2;
-      lean = 0;
       legL = Math.sin(t * 3) * 0.12;
       legR = -Math.sin(t * 3) * 0.12 + 0.12;
       armBack = -2.85;
@@ -701,30 +777,33 @@ export class Renderer {
       armFront = p.state === 'drink' ? -1.1 : 0.4;
       armBack = 0.3;
     } else if (p.state === 'duel') {
-      const sway = Math.sin(t * 4.5) * 0.06;
-      bodyY = 3;
+      const sway = Math.sin(t * 4.5) * 0.05;
+      const zp = this._zonePose(p.zone, 'duel');
+      bodyY = zp.bodyOffset;
       lean = 0.1;
       legL = -0.35;
       legR = 0.42;
       armBack = -0.75 + sway;
-      armFront = -0.35 + sway;
-      swordAngle = -0.28 + sway;
+      armFront = zp.armFront + sway;
+      swordAngle = zp.swordAngle + sway;
     } else if (p.state === 'attack') {
-      bodyY = 4;
+      const zp = this._zonePose(p.attackZone, 'attack');
+      bodyY = zp.bodyOffset;
       lean = 0.28;
       legL = -0.5;
       legR = 0.6;
       armBack = -0.9;
-      armFront = -0.05;
-      swordAngle = 0.06;
+      armFront = zp.armFront;
+      swordAngle = zp.swordAngle;
     } else if (p.state === 'parry') {
-      bodyY = 2;
+      const zp = this._zonePose(p.parryZone, 'parry');
+      bodyY = zp.bodyOffset;
       lean = -0.08;
       legL = -0.32;
       legR = 0.38;
       armBack = -0.6;
-      armFront = -1.05;
-      swordAngle = -1.35;
+      armFront = zp.armFront;
+      swordAngle = zp.swordAngle;
     } else if (p.state === 'hurt') {
       bodyY = 3;
       lean = -0.26;
@@ -734,7 +813,6 @@ export class Renderer {
       armFront = -0.5;
       if (p.swordDrawn) swordAngle = -0.8;
     } else {
-      // Idle breathing
       bodyY = Math.sin(t * 2.5) * 1.1;
       legL = -0.08;
       legR = 0.1;
@@ -742,7 +820,6 @@ export class Renderer {
       armFront = -0.08;
     }
 
-    // Ground shadow
     if (p.grounded) {
       ctx.fillStyle = 'rgba(0,0,0,0.36)';
       ctx.beginPath();
@@ -759,6 +836,7 @@ export class Renderer {
       armFront,
       swordAngle,
       attackSlash: p.state === 'attack',
+      parryGlow: p.state === 'parry',
       tunic: '#f2ede4',
       pants: '#dfd6c8',
       sash: '#cc2f28',
@@ -776,19 +854,25 @@ export class Renderer {
     ctx.translate(g.x, g.y);
     ctx.scale(g.dir, 1);
 
-    const colors = g.rank === 'vizier'
-      ? { tunic: '#2a2233', pants: '#1a1524', sash: '#e6b240', turban: '#5e1a24', jewel: '#ffdf6b' }
-      : g.rank === 'captain'
-        ? { tunic: '#7a1f24', pants: '#3b2420', sash: '#e0a43b', turban: '#d9a441', jewel: '#ff5247' }
-        : { tunic: '#942925', pants: '#5c4538', sash: '#2d4b73', turban: '#e0d3bd', jewel: '#d93829' };
+    const palettes = {
+      guard: { tunic: '#942925', pants: '#5c4538', sash: '#2d4b73', turban: '#e0d3bd', jewel: '#d93829', skin: '#cf956b' },
+      captain: { tunic: '#7a1f24', pants: '#3b2420', sash: '#e0a43b', turban: '#d9a441', jewel: '#ff5247', skin: '#cf956b' },
+      veteran: { tunic: '#1e3c5c', pants: '#252e3b', sash: '#e6b84c', turban: '#c9a03e', jewel: '#66d9ff', skin: '#c98e65' },
+      fat_guard: { tunic: '#8c281c', pants: '#452822', sash: '#f0b840', turban: '#f0e2c6', jewel: '#ff4238', skin: '#cf9369' },
+      skeleton: { tunic: '#dcd3bd', pants: '#b5ab94', sash: '#4a2420', turban: null, jewel: null, skin: '#ebe4d1' },
+      vizier: { tunic: '#2a1a3d', pants: '#191026', sash: '#f0be46', turban: '#6e1627', jewel: '#ffe273', skin: '#cc936c' },
+    };
+    const colors = palettes[g.rank] || palettes.guard;
 
     if (!g.alive) {
-      this._drawFallenFighter(ctx, colors.tunic, colors.sash, colors.turban);
+      this._drawFallenFighter(ctx, colors.tunic, colors.sash, colors.turban || '#dcd3bd');
       ctx.restore();
       return;
     }
 
     const t = g.animTime;
+    const isFat = g.rank === 'fat_guard';
+    const isSkel = g.rank === 'skeleton';
     let bodyY = Math.sin(t * 3) * 1;
     let lean = 0.08;
     let legL = -0.25;
@@ -798,36 +882,49 @@ export class Renderer {
     let swordAngle = -0.3;
 
     if (Math.abs(g.vx) > 10 && g.state === 'duel') {
-      const cyc = t * 9;
+      const cyc = t * (isFat ? 7 : 9);
       legL = Math.sin(cyc) * 0.42;
       legR = -Math.sin(cyc) * 0.42;
     }
 
     if (g.state === 'windup') {
-      bodyY = 1;
-      lean = -0.15;
-      armFront = -1.25;
-      swordAngle = -1.65;
+      const zp = this._zonePose(g.attackZone, 'windup');
+      bodyY = zp.bodyOffset;
+      lean = g.isHeavyAttack ? -0.24 : -0.14;
+      armFront = zp.armFront;
+      swordAngle = zp.swordAngle;
     } else if (g.state === 'attack') {
-      bodyY = 4;
-      lean = 0.28;
+      const zp = this._zonePose(g.attackZone, 'attack');
+      bodyY = zp.bodyOffset;
+      lean = g.isHeavyAttack ? 0.34 : 0.26;
       legL = -0.45;
       legR = 0.55;
-      armFront = -0.05;
-      swordAngle = 0.05;
+      armFront = zp.armFront;
+      swordAngle = zp.swordAngle;
     } else if (g.state === 'parry') {
+      const zp = this._zonePose(g.guardZone, 'parry');
+      bodyY = zp.bodyOffset;
       lean = -0.1;
-      armFront = -1.0;
-      swordAngle = -1.35;
+      armFront = zp.armFront;
+      swordAngle = zp.swordAngle;
+    } else if (g.state === 'stagger') {
+      bodyY = 4;
+      lean = -0.36;
+      armFront = -1.2;
+      swordAngle = -2.2;
     } else if (g.state === 'hurt') {
       lean = -0.28;
       swordAngle = -0.9;
+    } else {
+      const zp = this._zonePose(g.guardZone, 'duel');
+      bodyY = zp.bodyOffset + Math.sin(t * 3) * 0.8;
+      armFront = zp.armFront;
+      swordAngle = zp.swordAngle;
     }
 
-    // Shadow
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath();
-    ctx.ellipse(0, 1, 14, 3.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, isFat ? 21 : 14, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
     this._drawHumanoid(ctx, {
@@ -839,52 +936,92 @@ export class Renderer {
       armFront,
       swordAngle,
       attackSlash: g.state === 'attack',
+      heavySlash: g.state === 'attack' && g.isHeavyAttack,
       windupGlint: g.state === 'windup',
+      heavyWindup: g.state === 'windup' && g.isHeavyAttack,
+      isFat,
+      isSkel,
       tunic: colors.tunic,
       pants: colors.pants,
       sash: colors.sash,
-      skin: '#cf956b',
+      skin: colors.skin,
       hair: '#1a120f',
       turban: colors.turban,
       jewel: colors.jewel,
       hasHipSword: false,
+      bladeColor: g.rank === 'vizier' ? '#ffe082' : '#eef5ff',
+      bladeWidth: isFat ? 4.4 : 3,
     });
+
+    // Spinning stars over head when STAGGERED!
+    if (g.state === 'stagger') {
+      for (let i = 0; i < 3; i++) {
+        const ang = t * 8 + (i * Math.PI * 2) / 3;
+        const sx = Math.cos(ang) * 12;
+        const sy = -68 + Math.sin(ang) * 4;
+        ctx.fillStyle = '#ffe87a';
+        ctx.fillRect(sx - 2, sy - 2, 4, 4);
+      }
+    }
 
     ctx.restore();
   }
 
   _drawHumanoid(ctx, cfg) {
-    const hipY = -28 + cfg.bodyY;
-    const shoulderY = -49 + cfg.bodyY;
+    const isFat = Boolean(cfg.isFat);
+    const isSkel = Boolean(cfg.isSkel);
+    const hipY = (isFat ? -29 : -28) + cfg.bodyY;
+    const shoulderY = (isFat ? -52 : -49) + cfg.bodyY;
+    const limbW = isSkel ? 3.2 : isFat ? 7.2 : 5.5;
+    const armW = isSkel ? 2.8 : isFat ? 5.8 : 4.3;
 
     // Back leg
-    this._drawLimb(ctx, -2, hipY, cfg.legL, 14, 14, cfg.pants, '#4a3121', 5.5);
+    this._drawLimb(ctx, isFat ? -4 : -2, hipY, cfg.legL, 14, 14, cfg.pants, isSkel ? '#d6ccb4' : '#4a3121', limbW);
 
     // Back arm
-    this._drawLimb(ctx, -2, shoulderY, cfg.armBack, 11, 11, cfg.tunic, cfg.skin, 4.2);
+    this._drawLimb(ctx, isFat ? -6 : -2, shoulderY, cfg.armBack, 11, 11, cfg.tunic, cfg.skin, armW);
 
     // Torso
     ctx.save();
     ctx.translate(0, hipY);
     ctx.rotate(cfg.lean);
 
-    // Tunic / vest
-    ctx.fillStyle = cfg.tunic;
-    ctx.beginPath();
-    ctx.roundRect(-7, -23, 14, 24, 4);
-    ctx.fill();
+    if (isSkel) {
+      // Ribcage spine & ribs
+      ctx.fillStyle = '#ebe4d1';
+      ctx.fillRect(-2, -23, 4, 23);
+      for (let ry = -20; ry <= -8; ry += 4) {
+        ctx.fillRect(-7, ry, 14, 2);
+      }
+      ctx.fillStyle = cfg.sash;
+      ctx.fillRect(-7, -4, 14, 4);
+    } else if (isFat) {
+      // Iconic bulky Fat Guard silhouette!
+      ctx.fillStyle = cfg.tunic;
+      ctx.beginPath();
+      ctx.ellipse(2, -13, 15.5, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Broad gold belly sash
+      ctx.fillStyle = cfg.sash;
+      ctx.fillRect(-13, -7, 29, 6);
+      ctx.fillStyle = '#a8221b';
+      ctx.fillRect(4, -7, 6, 6);
+    } else {
+      ctx.fillStyle = cfg.tunic;
+      ctx.beginPath();
+      ctx.roundRect(-7, -23, 14, 24, 4);
+      ctx.fill();
 
-    // Sash around waist + flowing tail
-    ctx.fillStyle = cfg.sash;
-    ctx.fillRect(-7.5, -5, 15, 5);
-    ctx.beginPath();
-    ctx.moveTo(-6, -2);
-    ctx.lineTo(-12, 7 + Math.sin(this.time * 7) * 2);
-    ctx.lineTo(-7, 7);
-    ctx.closePath();
-    ctx.fill();
+      ctx.fillStyle = cfg.sash;
+      ctx.fillRect(-7.5, -5, 15, 5);
+      ctx.beginPath();
+      ctx.moveTo(-6, -2);
+      ctx.lineTo(-12, 7 + Math.sin(this.time * 7) * 2);
+      ctx.lineTo(-7, 7);
+      ctx.closePath();
+      ctx.fill();
+    }
 
-    // Scabbard on hip if carrying sheathed sword
     if (cfg.hasHipSword) {
       ctx.strokeStyle = '#705136';
       ctx.lineWidth = 3;
@@ -897,74 +1034,84 @@ export class Renderer {
     }
 
     // Head
+    const headY = isFat ? -34 : -30;
     ctx.fillStyle = cfg.skin;
     ctx.beginPath();
-    ctx.arc(1, -30, 6.5, 0, Math.PI * 2);
+    ctx.arc(1, headY, isFat ? 7.6 : 6.5, 0, Math.PI * 2);
     ctx.fill();
 
-    if (cfg.turban) {
-      // Guard turban
+    if (isSkel) {
+      // Skull jaw & glowing eye socket
+      ctx.fillStyle = '#ebe4d1';
+      ctx.fillRect(-2, headY + 3, 7, 4);
+      ctx.fillStyle = '#0d1a1a';
+      ctx.fillRect(3, headY - 2.5, 3, 3);
+      ctx.fillStyle = '#73ffd6';
+      ctx.fillRect(4, headY - 1.5, 1.5, 1.5);
+    } else if (cfg.turban) {
       ctx.fillStyle = cfg.turban;
       ctx.beginPath();
-      ctx.ellipse(0, -34, 8.2, 5.4, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(0, headY - 4.5, isFat ? 9.8 : 8.2, isFat ? 6.2 : 5.4, -0.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = cfg.jewel || '#ffd873';
-      ctx.fillRect(3, -36, 3, 3);
-      // Mustache
+      ctx.fillRect(3, headY - 6.5, 3.2, 3.2);
       ctx.fillStyle = '#1c120d';
-      ctx.fillRect(3, -28, 4.5, 1.8);
+      ctx.fillRect(3, headY + 1.5, isFat ? 6 : 4.5, 2.2);
+      ctx.fillRect(4, headY - 1.8, 1.8, 1.8);
     } else {
-      // Prince hair
       ctx.fillStyle = cfg.hair;
       ctx.beginPath();
-      ctx.arc(-0.5, -31.5, 6.7, Math.PI * 0.75, Math.PI * 2.05);
+      ctx.arc(-0.5, headY - 1.5, 6.7, Math.PI * 0.75, Math.PI * 2.05);
       ctx.fill();
-      ctx.fillRect(-6.5, -32, 5, 7);
+      ctx.fillRect(-6.5, headY - 2, 5, 7);
+      ctx.fillStyle = '#18100c';
+      ctx.fillRect(4, headY - 1.5, 1.8, 1.8);
     }
-
-    // Eye
-    ctx.fillStyle = '#18100c';
-    ctx.fillRect(4, -31.5, 1.8, 1.8);
 
     ctx.restore();
 
     // Front leg
-    this._drawLimb(ctx, 2, hipY, cfg.legR, 14, 14, cfg.pants, '#3d271a', 5.5);
+    this._drawLimb(ctx, isFat ? 4 : 2, hipY, cfg.legR, 14, 14, cfg.pants, isSkel ? '#d6ccb4' : '#3d271a', limbW);
 
     // Front arm + Sword
-    const hand = this._drawLimb(ctx, 3, shoulderY, cfg.armFront, 11, 11, cfg.tunic, cfg.skin, 4.4);
+    const hand = this._drawLimb(ctx, isFat ? 6 : 3, shoulderY, cfg.armFront, 11, 11, cfg.tunic, cfg.skin, armW);
 
     if (cfg.swordAngle !== null && cfg.swordAngle !== undefined) {
       ctx.save();
       ctx.translate(hand.x, hand.y);
       ctx.rotate(cfg.swordAngle);
 
-      // Guard hilt
       ctx.fillStyle = '#e5b242';
-      ctx.fillRect(-2, -5, 4, 10);
+      ctx.fillRect(-2, -5.5, 4, 11);
 
-      // Curved Scimitar blade
-      ctx.strokeStyle = '#eef5ff';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = cfg.parryGlow ? '#b3f2ff' : (cfg.bladeColor || '#eef5ff');
+      ctx.lineWidth = cfg.bladeWidth || 3;
       ctx.beginPath();
       ctx.moveTo(2, 0);
-      ctx.quadraticCurveTo(18, -1, 34, -7);
+      ctx.quadraticCurveTo(18, -1, isFat ? 38 : 34, isFat ? -10 : -7);
       ctx.stroke();
 
-      // Attack slash motion trail
-      if (cfg.attackSlash) {
-        ctx.strokeStyle = 'rgba(255, 240, 175, 0.55)';
-        ctx.lineWidth = 6;
+      if (cfg.parryGlow) {
+        ctx.strokeStyle = 'rgba(130, 235, 255, 0.55)';
+        ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.arc(8, 0, 28, -0.9, 0.25);
+        ctx.moveTo(4, 0);
+        ctx.lineTo(30, -5);
         ctx.stroke();
       }
 
-      // Telegraphed glint when Guard is winding up an attack (clear parry cue!)
-      if (cfg.windupGlint) {
-        ctx.fillStyle = '#fff5b8';
+      if (cfg.attackSlash) {
+        ctx.strokeStyle = cfg.heavySlash ? 'rgba(255, 90, 45, 0.7)' : 'rgba(255, 240, 175, 0.55)';
+        ctx.lineWidth = cfg.heavySlash ? 9 : 6;
         ctx.beginPath();
-        ctx.arc(28, -6, 5 + Math.sin(this.time * 40) * 2, 0, Math.PI * 2);
+        ctx.arc(8, 0, isFat ? 32 : 28, -0.95, 0.3);
+        ctx.stroke();
+      }
+
+      if (cfg.windupGlint) {
+        ctx.fillStyle = cfg.heavyWindup ? '#ff4d38' : '#fff5b8';
+        ctx.beginPath();
+        ctx.arc(28, -6, (cfg.heavyWindup ? 7.5 : 5) + Math.sin(this.time * 42) * 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -1023,9 +1170,23 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
+  _drawFloatingTexts(ctx, world) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 10px monospace';
+    for (const ft of world.floatingTexts) {
+      if (ft.rx !== world.curRx || ft.ry !== world.curRy) continue;
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = '#0c0806';
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.restore();
+  }
+
   _drawHUD(ctx, world, remainingSeconds) {
     const y0 = VIEW_H;
-    // Classic dark black/brown PoP bottom status strip
     ctx.fillStyle = '#0c0806';
     ctx.fillRect(0, y0, CANVAS_W, HUD_H);
     ctx.fillStyle = '#75522d';
@@ -1033,34 +1194,42 @@ export class Renderer {
 
     // Prince HP diamonds (Left)
     const p = world.prince;
+    const pipStep = p.maxHp > 6 ? 13 : 16;
     for (let i = 0; i < p.maxHp; i++) {
-      const hx = 18 + i * 16;
-      const hy = y0 + 24;
+      const hx = 16 + i * pipStep;
+      const hy = y0 + 25;
       const filled = i < p.hp;
       this._drawDiamondPip(ctx, hx, hy, filled ? '#e33229' : '#2e1c18', filled ? '#ff9680' : '#573a32');
     }
 
-    // Sword indicator badge next to HP
     if (p.hasSword) {
-      const sx = 24 + p.maxHp * 16;
+      const sx = 20 + p.maxHp * pipStep;
       ctx.fillStyle = '#f0c060';
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('⚔', sx, y0 + 28);
+      ctx.fillText('⚔', sx, y0 + 29);
     }
 
-    // Center: Message or Hourglass + Room Name
+    // Center: Message or Hourglass + Duel Prompt
     const mins = Math.floor(Math.max(0, remainingSeconds) / 60);
     const secs = Math.floor(Math.max(0, remainingSeconds) % 60);
     const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     const room = world.getRoom(world.curRx, world.curRy);
+    const activeGuard = p.getActiveGuard(world);
 
     ctx.textAlign = 'center';
     if (world.messageTimer > 0 && world.message) {
       ctx.fillStyle = '#ffe299';
-      ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
-      ctx.fillText(world.message, CANVAS_W * 0.5, y0 + 21);
+      ctx.font = 'bold 11.5px "Trebuchet MS", sans-serif';
+      ctx.fillText(world.message, CANVAS_W * 0.5, y0 + 20);
       ctx.fillStyle = '#9c8369';
+      ctx.font = '10px monospace';
+      ctx.fillText(`⏳ ${timeStr}   ·   ${room ? room.name : ''}`, CANVAS_W * 0.5, y0 + 37);
+    } else if (activeGuard && p.swordDrawn) {
+      ctx.fillStyle = '#ffe299';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText('↑/↓ ALÇADA  ·  F ATACAR  ·  ESPAI PARAR', CANVAS_W * 0.5, y0 + 20);
+      ctx.fillStyle = '#a89075';
       ctx.font = '10px monospace';
       ctx.fillText(`⏳ ${timeStr}   ·   ${room ? room.name : ''}`, CANVAS_W * 0.5, y0 + 37);
     } else {
@@ -1069,22 +1238,27 @@ export class Renderer {
       ctx.fillText(`⏳ ${timeStr} RESTANTS`, CANVAS_W * 0.5, y0 + 21);
       ctx.fillStyle = '#a89075';
       ctx.font = '10px "Trebuchet MS", sans-serif';
-      ctx.fillText(room ? `${world.def.name} — ${room.name}` : world.def.name, CANVAS_W * 0.5, y0 + 37);
+      ctx.fillText(room ? `${world.def.shortName} — ${room.name}` : world.def.name, CANVAS_W * 0.5, y0 + 37);
     }
 
-    // Right: Active Guard HP pips (just like 1989 PoP!)
-    const activeGuard = p.getActiveGuard(world);
+    // Right: Active Guard HP pips
     if (activeGuard) {
+      const gStep = activeGuard.maxHp > 5 ? 13 : 16;
       for (let i = 0; i < activeGuard.maxHp; i++) {
-        const gx = CANVAS_W - 18 - i * 16;
-        const gy = y0 + 24;
+        const gx = CANVAS_W - 16 - i * gStep;
+        const gy = y0 + 28;
         const filled = i < activeGuard.hp;
-        this._drawDiamondPip(ctx, gx, gy, filled ? '#d98f29' : '#2e2218', filled ? '#ffe394' : '#574432');
+        const fillCol = activeGuard.rank === 'fat_guard'
+          ? (filled ? '#e65c2e' : '#2e1b16')
+          : activeGuard.rank === 'vizier'
+            ? (filled ? '#a84ce6' : '#261830')
+            : (filled ? '#d98f29' : '#2e2218');
+        this._drawDiamondPip(ctx, gx, gy, fillCol, filled ? '#ffe394' : '#574432');
       }
-      ctx.fillStyle = '#d9a441';
-      ctx.font = '9px monospace';
+      ctx.fillStyle = '#e6b85c';
+      ctx.font = 'bold 9px monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(activeGuard.name.toUpperCase(), CANVAS_W - 12, y0 + 11);
+      ctx.fillText(activeGuard.name.toUpperCase(), CANVAS_W - 12, y0 + 13);
     } else if (p.featherTimer > 0) {
       ctx.fillStyle = '#73e2ff';
       ctx.font = 'bold 11px monospace';
@@ -1098,10 +1272,10 @@ export class Renderer {
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(x, y - 6);
-    ctx.lineTo(x + 6, y);
-    ctx.lineTo(x, y + 6);
-    ctx.lineTo(x - 6, y);
+    ctx.moveTo(x, y - 5.5);
+    ctx.lineTo(x + 5.5, y);
+    ctx.lineTo(x, y + 5.5);
+    ctx.lineTo(x - 5.5, y);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();

@@ -1,4 +1,4 @@
-// Procedural Web Audio API synthesizer for authentic retro-cinematic sound effects
+// Procedural Web Audio API synthesizer for authentic retro-cinematic sound effects & Persian motifs
 
 class SoundEngine {
   constructor() {
@@ -83,6 +83,11 @@ class SoundEngine {
     this._noise(careful ? 0.035 : 0.055, careful ? 0.04 : 0.075, careful ? 700 : 520, 'lowpass');
   }
 
+  heavyStep() {
+    this._tone(78, 0.12, 'triangle', 0.13, 38);
+    this._noise(0.09, 0.09, 260, 'lowpass');
+  }
+
   jump() {
     this._tone(160, 0.11, 'sine', 0.07, 290);
     this._noise(0.07, 0.04, 900, 'bandpass');
@@ -138,24 +143,30 @@ class SoundEngine {
     this._noise(0.16, 0.08, 3600, 'highpass');
   }
 
-  swordSwing() {
-    this._noise(0.1, 0.09, 1700, 'bandpass');
-    this._tone(320, 0.09, 'triangle', 0.05, 140);
+  swordSwing(heavy = false) {
+    this._noise(heavy ? 0.15 : 0.1, heavy ? 0.12 : 0.085, heavy ? 1100 : 1750, 'bandpass');
+    this._tone(heavy ? 210 : 320, heavy ? 0.14 : 0.09, 'triangle', heavy ? 0.08 : 0.05, heavy ? 90 : 140);
+  }
+
+  swordBlock() {
+    // Passive guard block clang
+    this._tone(1020, 0.11, 'square', 0.08, 720);
+    this._noise(0.07, 0.09, 3200, 'highpass');
   }
 
   swordParry() {
-    this._tone(1480, 0.14, 'square', 0.09, 980);
-    this._tone(2150, 0.11, 'triangle', 0.08, 1700);
-    this._noise(0.09, 0.11, 4200, 'highpass');
+    // Perfect parry bright metallic ring!
+    this._tone(1560, 0.18, 'square', 0.09, 1080);
+    this._tone(2340, 0.16, 'triangle', 0.09, 1860);
+    this._noise(0.1, 0.12, 4600, 'highpass');
   }
 
-  hit() {
-    this._tone(150, 0.16, 'sawtooth', 0.15, 55);
-    this._noise(0.13, 0.14, 520, 'lowpass');
+  hit(heavy = false) {
+    this._tone(heavy ? 110 : 150, heavy ? 0.22 : 0.16, 'sawtooth', heavy ? 0.18 : 0.15, 45);
+    this._noise(heavy ? 0.18 : 0.13, heavy ? 0.16 : 0.14, 480, 'lowpass');
   }
 
   potion(big = false) {
-    // Persian Phrygian-dominant chime (D - Eb - F# - G - A)
     const notes = big ? [293.66, 311.13, 369.99, 440, 587.33] : [369.99, 440, 587.33];
     notes.forEach((n, idx) => {
       this._tone(n, 0.18, 'triangle', 0.11, null, idx * 0.085);
@@ -167,6 +178,37 @@ class SoundEngine {
     notes.forEach((n, idx) => {
       this._tone(n, 0.22, 'triangle', 0.12, null, idx * 0.095);
     });
+  }
+
+  introTheme() {
+    // Dramatic Persian Phrygian-dominant opening (D - Eb - F# - G - A - Bb)
+    const seq = [
+      [293.66, 0.35],
+      [311.13, 0.25],
+      [369.99, 0.4],
+      [311.13, 0.25],
+      [293.66, 0.45],
+      [220.0, 0.35],
+      [293.66, 0.6],
+    ];
+    let t = 0;
+    for (const [f, d] of seq) {
+      this._tone(f, d, 'triangle', 0.095, null, t);
+      this._tone(f * 0.5, d * 1.1, 'sine', 0.06, null, t);
+      t += d * 0.92;
+    }
+  }
+
+  interludeTheme(tense = false) {
+    const seq = tense
+      ? [[220, 0.25], [233.08, 0.25], [277.18, 0.32], [233.08, 0.25], [220, 0.45]]
+      : [[293.66, 0.22], [369.99, 0.22], [440, 0.28], [466.16, 0.22], [440, 0.42]];
+    let t = 0;
+    for (const [f, d] of seq) {
+      this._tone(f, d, 'triangle', 0.085, null, t);
+      this._tone(f * 0.5, d, 'sine', 0.05, null, t);
+      t += d * 0.9;
+    }
   }
 
   levelClear() {
@@ -184,6 +226,24 @@ class SoundEngine {
       this._tone(freq, dur, 'triangle', 0.12, null, t);
       this._tone(freq * 0.5, dur, 'sine', 0.07, null, t);
       t += dur * 0.85;
+    }
+  }
+
+  victoryTheme() {
+    const melody = [
+      [293.66, 0.22],
+      [369.99, 0.22],
+      [440.0, 0.24],
+      [587.33, 0.32],
+      [554.37, 0.18],
+      [587.33, 0.22],
+      [739.99, 0.55],
+    ];
+    let t = 0;
+    for (const [freq, dur] of melody) {
+      this._tone(freq, dur, 'triangle', 0.12, null, t);
+      this._tone(freq * 0.5, dur, 'sine', 0.075, null, t);
+      t += dur * 0.88;
     }
   }
 

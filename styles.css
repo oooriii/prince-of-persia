@@ -365,8 +365,14 @@ kbd {
   transform: scale(0.96);
 }
 
+.action-parry {
+  min-width: 56px;
+  background: rgba(34, 86, 118, 0.92);
+  border-color: #7ccbf5;
+}
+
 .action-attack {
-  min-width: 64px;
+  min-width: 60px;
   background: rgba(132, 34, 26, 0.92);
   border-color: #f0866e;
 }

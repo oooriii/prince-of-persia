@@ -2,10 +2,12 @@ import { TOTAL_GAME_SECONDS } from './constants.js';
 import { LEVELS } from './levels.js';
 import { WorldState } from './entities.js';
 import { Renderer } from './renderer.js';
+import { CutscenePlayer } from './cutscenes.js';
 import { sound } from './audio.js';
 
 const canvas = document.getElementById('game-canvas');
 const renderer = new Renderer(canvas);
+const cutscenes = new CutscenePlayer();
 
 // UI Elements
 const overlayTitle = document.getElementById('overlay-title');
@@ -26,8 +28,17 @@ const btnCloseHelp = document.getElementById('btn-close-help');
 const helpDialog = document.getElementById('help-dialog');
 const levelSelect = document.getElementById('level-select');
 
+// Populate level selector dynamically from LEVELS
+levelSelect.innerHTML = '';
+LEVELS.forEach((lvl, idx) => {
+  const opt = document.createElement('option');
+  opt.value = String(idx);
+  opt.textContent = lvl.shortName || lvl.name;
+  levelSelect.appendChild(opt);
+});
+
 // Game state
-let mode = 'title'; // title, playing, dead, levelclear, victory, timeout
+let mode = 'title'; // title, cutscene, playing, dead, levelclear, victory, timeout
 let currentLevelIndex = 0;
 let world = new WorldState(LEVELS[0]);
 let remainingSeconds = TOTAL_GAME_SECONDS;
@@ -43,6 +54,7 @@ const held = {
   careful: false,
   attack: false,
   parry: false,
+  sheathe: false,
 };
 
 const pressedQueue = {
@@ -51,6 +63,7 @@ const pressedQueue = {
   careful: false,
   attack: false,
   parry: false,
+  sheathe: false,
 };
 
 function mapKeyToAction(code) {
@@ -63,7 +76,6 @@ function mapKeyToAction(code) {
       return 'right';
     case 'ArrowUp':
     case 'KeyW':
-    case 'Space':
       return 'up';
     case 'ArrowDown':
     case 'KeyS':
@@ -76,8 +88,13 @@ function mapKeyToAction(code) {
     case 'ControlLeft':
     case 'ControlRight':
       return 'attack';
+    case 'Space':
     case 'KeyK':
       return 'parry';
+    case 'KeyQ':
+    case 'KeyE':
+    case 'KeyX':
+      return 'sheathe';
     default:
       return null;
   }
@@ -86,6 +103,14 @@ function mapKeyToAction(code) {
 window.addEventListener('keydown', (e) => {
   if (helpDialog.open) {
     if (e.code === 'Escape') helpDialog.close();
+    return;
+  }
+
+  if (mode === 'cutscene') {
+    if (['Space', 'Enter', 'Escape'].includes(e.code)) {
+      e.preventDefault();
+      cutscenes.skip();
+    }
     return;
   }
 
@@ -102,7 +127,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Enter' && mode !== 'playing') {
-    if (mode === 'title') startGame(currentLevelIndex);
+    if (mode === 'title') beginWithIntro(Number(levelSelect.value) || 0);
     else btnStatePrimary.click();
     return;
   }
@@ -127,12 +152,24 @@ window.addEventListener('blur', () => {
   for (const k of Object.keys(held)) held[k] = false;
 });
 
+// Click/tap canvas skips active cutscene
+canvas.addEventListener('pointerdown', () => {
+  if (mode === 'cutscene') {
+    sound.init();
+    cutscenes.skip();
+  }
+});
+
 // Touch buttons
 document.querySelectorAll('.touch-btn').forEach((btn) => {
   const action = btn.dataset.action;
   const press = (e) => {
     e.preventDefault();
     sound.init();
+    if (mode === 'cutscene') {
+      cutscenes.skip();
+      return;
+    }
     if (!held[action] && action in pressedQueue) pressedQueue[action] = true;
     held[action] = true;
     btn.classList.add('active');
@@ -148,7 +185,6 @@ document.querySelectorAll('.touch-btn').forEach((btn) => {
   btn.addEventListener('pointerleave', release);
 });
 
-// Toolbar & Overlay Buttons
 function toggleMute() {
   const muted = sound.toggleMute();
   btnMute.setAttribute('aria-pressed', String(muted));
@@ -169,13 +205,13 @@ helpDialog.addEventListener('click', (e) => {
 
 btnStart.addEventListener('click', () => {
   sound.init();
-  startGame(Number(levelSelect.value) || 0, true);
+  beginWithIntro(Number(levelSelect.value) || 0);
 });
 
 btnRestart.addEventListener('click', () => {
   sound.init();
   if (mode === 'title') {
-    startGame(Number(levelSelect.value) || 0, true);
+    beginWithIntro(Number(levelSelect.value) || 0);
   } else {
     restartCurrentLevel();
   }
@@ -193,8 +229,29 @@ btnStateSecondary.addEventListener('click', () => {
 
 function showTitle() {
   mode = 'title';
+  cutscenes.active = false;
   overlayState.hidden = true;
   overlayTitle.hidden = false;
+}
+
+function beginWithIntro(levelIdx) {
+  overlayTitle.hidden = true;
+  overlayState.hidden = true;
+  if (levelIdx === 0) {
+    remainingSeconds = TOTAL_GAME_SECONDS;
+    playCutscene('intro', () => startGame(0, true));
+  } else {
+    startGame(levelIdx, false);
+  }
+}
+
+function playCutscene(key, onDone) {
+  mode = 'cutscene';
+  overlayTitle.hidden = true;
+  overlayState.hidden = true;
+  for (const k of Object.keys(held)) held[k] = false;
+  cutscenes.play(key, onDone);
+  canvas.focus();
 }
 
 function startGame(levelIdx, resetTimer = false, carryHp = null, carryMaxHp = null) {
@@ -239,9 +296,12 @@ function showStateOverlay({ icon, title, desc, stats = [], primaryLabel, onPrima
 }
 
 function stepGame(dt) {
+  if (mode === 'cutscene') {
+    cutscenes.update(dt);
+    return;
+  }
   if (mode !== 'playing') return;
 
-  // Countdown classic 60-minute hourglass
   remainingSeconds -= dt;
   if (remainingSeconds <= 0) {
     remainingSeconds = 0;
@@ -249,11 +309,11 @@ function stepGame(dt) {
     sound.death();
     showStateOverlay({
       icon: '⏳',
-      title: 'S\'HA ACABAT EL TEMPS',
-      desc: 'El rellotge de sorra s\'ha buidat i el Gran Visir ha pres el tron.',
+      title: "S'HA ACABAT EL TEMPS",
+      desc: "El rellotge de sorra s'ha buidat i el Gran Visir ha pres el tron.",
       stats: [`Nivell assolit: ${currentLevelIndex + 1} / ${LEVELS.length}`],
       primaryLabel: 'Tornar a intentar-ho',
-      onPrimary: () => startGame(0, true),
+      onPrimary: () => beginWithIntro(0),
     });
     return;
   }
@@ -266,21 +326,23 @@ function stepGame(dt) {
     careful: held.careful,
     attack: held.attack,
     parry: held.parry,
+    sheathe: held.sheathe,
     upPressed: pressedQueue.up,
     downPressed: pressedQueue.down,
     carefulPressed: pressedQueue.careful,
     attackPressed: pressedQueue.attack,
     parryPressed: pressedQueue.parry,
+    sheathePressed: pressedQueue.sheathe,
   };
   pressedQueue.up = false;
   pressedQueue.down = false;
   pressedQueue.careful = false;
   pressedQueue.attack = false;
   pressedQueue.parry = false;
+  pressedQueue.sheathe = false;
 
   world.update(dt, frameInput);
 
-  // Check Prince death
   if (!world.prince.alive) {
     deathDelay += dt;
     if (deathDelay >= 1.25) {
@@ -290,7 +352,7 @@ function stepGame(dt) {
         title: 'HAS CAIGUT',
         desc: world.prince.deathReason || 'Les masmorres no perdonen cap error.',
         stats: [
-          `Nivell ${currentLevelIndex + 1}`,
+          `Nivell ${currentLevelIndex + 1} / ${LEVELS.length}`,
           `Temps restant: ${formatTime(remainingSeconds)}`,
         ],
         primaryLabel: '↺ Reintentar nivell (Enter)',
@@ -300,39 +362,33 @@ function stepGame(dt) {
     return;
   }
 
-  // Check Level Cleared
   if (world.levelCleared) {
     const isFinal = currentLevelIndex >= LEVELS.length - 1;
+    const savedHp = world.prince.hp;
+    const savedMaxHp = world.prince.maxHp;
+
     if (isFinal) {
-      mode = 'victory';
       const elapsed = TOTAL_GAME_SECONDS - remainingSeconds;
-      showStateOverlay({
-        icon: '✦ ♛ ✦',
-        title: 'VICTÒRIA REIAL!',
-        desc: 'Has derrotat la guàrdia del Gran Visir, superat totes les trampes del palau i alliberat la Cambra Reial!',
-        stats: [
-          `Temps emprat: ${formatTime(elapsed)}`,
-          `Vida màxima: ${world.prince.maxHp} ♥`,
-          'Tots els nivells completats',
-        ],
-        primaryLabel: '▶ Jugar de nou',
-        onPrimary: () => startGame(0, true),
+      playCutscene('victory', () => {
+        mode = 'victory';
+        showStateOverlay({
+          icon: '✦ ♛ ✦',
+          title: 'VICTÒRIA REIAL!',
+          desc: 'Has derrotat el Gran Visir Jaffar, superat les 6 fases del palau i salvat la Princesa!',
+          stats: [
+            `Temps emprat: ${formatTime(elapsed)}`,
+            `Vida màxima: ${savedMaxHp} ♥`,
+            `6 / 6 nivells completats`,
+          ],
+          primaryLabel: '▶ Jugar de nou',
+          onPrimary: () => beginWithIntro(0),
+        });
       });
     } else {
-      mode = 'levelclear';
       const nextIdx = currentLevelIndex + 1;
-      const savedHp = world.prince.hp;
-      const savedMaxHp = world.prince.maxHp;
-      showStateOverlay({
-        icon: '✦ ☽ ✦',
-        title: 'NIVELL COMPLETAT!',
-        desc: `Prepareu-vos per a: ${LEVELS[nextIdx].name}`,
-        stats: [
-          `Temps restant: ${formatTime(remainingSeconds)}`,
-          `Salut: ${savedHp} / ${savedMaxHp} ♥`,
-        ],
-        primaryLabel: 'Següent nivell ▶',
-        onPrimary: () => startGame(nextIdx, false, savedHp, savedMaxHp),
+      const interludeKey = `interlude_${nextIdx}`;
+      playCutscene(interludeKey, () => {
+        startGame(nextIdx, false, savedHp, savedMaxHp);
       });
     }
   }
@@ -343,7 +399,6 @@ function loop(timestamp) {
   const rawDt = Math.min(0.05, (timestamp - lastTime) / 1000);
   lastTime = timestamp;
 
-  // Fixed substeps for rock-solid collision physics
   const step = 1 / 60;
   let acc = rawDt;
   while (acc > 0.0001) {
@@ -352,7 +407,11 @@ function loop(timestamp) {
     acc -= dt;
   }
 
-  renderer.render(world, remainingSeconds, rawDt);
+  if (mode === 'cutscene') {
+    cutscenes.render(renderer.ctx, remainingSeconds);
+  } else {
+    renderer.render(world, remainingSeconds, rawDt);
+  }
   requestAnimationFrame(loop);
 }
 
