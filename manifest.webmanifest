@@ -1,0 +1,10 @@
+{
+  "name": "Príncep de Pèrsia (1989)",
+  "short_name": "Príncep de Pèrsia",
+  "description": "Remake clàssic en HTML5 del mític Prince of Persia (1989) amb 6 fases, duels a 3 alçades i mode portàtil.",
+  "start_url": "./mobile.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#120c09",
+  "theme_color": "#120c09"
+}

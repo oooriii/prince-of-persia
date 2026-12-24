@@ -36,5 +36,7 @@ Un homenatge i remake jugable al navegador del mític **Prince of Persia (1989)*
 python3 -m http.server 8080
 ```
 
-Obre `http://localhost:8080` al navegador, o juga directament a:
-https://oooriii.github.io/prince-of-persia/
+Obre `http://localhost:8080` al navegador, o juga directament a GitHub Pages:
+
+* **Versió escriptori (i mòbil automàtic):** https://oooriii.github.io/prince-of-persia/
+* **Versió consola portàtil dedicada (mòbil / iPad):** https://oooriii.github.io/prince-of-persia/mobile.html

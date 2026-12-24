@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#120c09">
+  <link rel="manifest" href="manifest.webmanifest">
+  <title>Príncep de Pèrsia — Mode Portàtil</title>
+  <meta name="description" content="Versió mòbil i tauleta en horitzontal del Príncep de Pèrsia (1989) amb controls laterals dedicats estil consola portàtil.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="handheld-mode">
+  <div class="rotate-banner" aria-live="polite">
+    <span>↻ Gira el dispositiu en horitzontal per al mode consola</span>
+  </div>
+
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-emblem" aria-hidden="true">⚔</span>
+        <div>
+          <h1>PRÍNCEP DE PÈRSIA</h1>
+          <p class="subtitle">Mode Portàtil · 6 fases</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <label class="level-picker" for="level-select">
+          <span class="sr-only">Nivell</span>
+          <select id="level-select" title="Triar nivell">
+            <option value="0">Nivell 1: Les Masmorres</option>
+          </select>
+        </label>
+        <button id="btn-restart" class="tool-btn" type="button" title="Reiniciar nivell (R)">↺</button>
+        <button id="btn-mute" class="tool-btn" type="button" title="Silenciar so (M)" aria-pressed="false">🔊</button>
+        <button id="btn-fullscreen" class="tool-btn" type="button" title="Pantalla completa">⛶</button>
+        <button id="btn-help" class="tool-btn accent" type="button" title="Controls i guia (H)">?</button>
+        <a class="tool-btn mode-link" href="index.html" title="Versió d'escriptori">🖥</a>
+      </div>
+    </header>
+
+    <main class="stage-wrap handheld-deck">
+      <!-- Left Handheld Grip: D-Pad + quick reset/mute -->
+      <aside class="grip-panel grip-left" aria-label="Controls de moviment">
+        <div class="grip-mini-bar">
+          <button class="mini-btn" data-trigger="restart" type="button" title="Reiniciar nivell" aria-label="Reiniciar">↺</button>
+          <button class="mini-btn" data-trigger="mute" type="button" title="So" aria-label="Silenciar o activar so">🔊</button>
+        </div>
+
+        <div class="dpad-cross" role="group" aria-label="Creueta direccional">
+          <button class="touch-btn dpad-up" data-action="up" type="button" aria-label="Amunt / Saltar / Alt">▲</button>
+          <button class="touch-btn dpad-left" data-action="left" type="button" aria-label="Esquerra">◀</button>
+          <div class="dpad-center" aria-hidden="true">✦</div>
+          <button class="touch-btn dpad-right" data-action="right" type="button" aria-label="Dreta">▶</button>
+          <button class="touch-btn dpad-down" data-action="down" type="button" aria-label="Avall / Ajupir-se / Baix">▼</button>
+        </div>
+
+        <p class="grip-hint">↑↓ Alçada espasa</p>
+      </aside>
+
+      <!-- Center Clean Game Viewport (zero overlapping buttons!) -->
+      <div class="screen-bay">
+        <div class="cabinet-frame">
+          <canvas id="game-canvas" width="640" height="384" tabindex="0" aria-label="Pantalla del joc Príncep de Pèrsia"></canvas>
+
+          <div id="overlay-title" class="overlay visible" role="region" aria-label="Menú principal">
+            <div class="overlay-card title-card">
+              <div class="persian-arch" aria-hidden="true">✦ ☽ ✦</div>
+              <h2>PRÍNCEP DE PÈRSIA</h2>
+              <p class="lore">
+                El Gran Visir t'ha tancat a les masmorres.<br>
+                Supera <strong>6 fases</strong>, domina el combat <strong>alt/mig/baix</strong>,<br>
+                fusiona't amb el teu <em>Doble</em> i salva la Princesa!
+              </p>
+              <div class="title-actions">
+                <button id="btn-start" class="primary-btn" type="button">▶ Començar</button>
+                <button id="btn-title-help" class="secondary-btn" type="button">Controls</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="overlay-state" class="overlay" hidden role="region" aria-live="polite">
+            <div class="overlay-card">
+              <div id="state-icon" class="persian-arch" aria-hidden="true">✦</div>
+              <h2 id="state-title">NIVELL COMPLETAT</h2>
+              <p id="state-desc" class="lore"></p>
+              <div id="state-stats" class="stats-row"></div>
+              <div class="title-actions">
+                <button id="btn-state-primary" class="primary-btn" type="button">Continuar</button>
+                <button id="btn-state-secondary" class="secondary-btn" type="button">Menú</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Handheld Grip: Action Buttons + level/help/fullscreen -->
+      <aside class="grip-panel grip-right" aria-label="Controls d'acció">
+        <div class="grip-mini-bar">
+          <button class="mini-btn" data-trigger="fullscreen" type="button" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
+          <button class="mini-btn" data-trigger="help" type="button" title="Controls" aria-label="Guia i controls">?</button>
+        </div>
+
+        <div class="action-cluster">
+          <button class="touch-btn round-btn action-attack" data-action="attack" type="button" aria-label="Atacar">
+            <span class="btn-glyph">⚔</span>
+            <span class="btn-sub">ATAC</span>
+          </button>
+          <button class="touch-btn round-btn action-parry" data-action="parry" type="button" aria-label="Parar o saltar">
+            <span class="btn-glyph">🛡</span>
+            <span class="btn-sub">PARAR</span>
+          </button>
+          <button class="touch-btn pill-btn action-careful" data-action="careful" type="button" aria-label="Pas prudent o enfundar">
+            <span class="careful-label">PAS LENT</span>
+          </button>
+        </div>
+
+        <label class="grip-level-wrap" for="grip-level-select">
+          <span class="sr-only">Triar nivell</span>
+          <select id="grip-level-select" class="grip-select" title="Triar nivell"></select>
+        </label>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Native Modal Dialog for Controls & Tips -->
+  <dialog id="help-dialog" class="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-header">
+      <h2 id="help-title">Controls del Mode Portàtil</h2>
+      <button id="btn-close-help" class="close-btn" type="button" aria-label="Tancar">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="help-grid">
+        <div>
+          <h3>Costat Esquerre (Moviment)</h3>
+          <ul>
+            <li><strong>◀ / ▶</strong>: Córrer o passos d'esgrima</li>
+            <li><strong>▲</strong>: Saltar, agafar cornises, entrar per la porta · En duel: apuntar <strong>ALT (▲)</strong></li>
+            <li><strong>▼</strong>: Ajupir-se, baixar penjat d'una vora, beure poció · En duel: apuntar <strong>BAIX (▼)</strong></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Costat Dret (Accions)</h3>
+          <ul>
+            <li><strong>⚔ ATAC</strong>: Treure espasa i atacar a l'alçada triada</li>
+            <li><strong>🛡 PARAR</strong>: <strong>Parada perfecta</strong> en duel (contra cops pesats vermells!) · Fora de duel: saltar</li>
+            <li><strong>PAS LENT / ENFUNDAR</strong>: Travessar punxes caminant lent · En duel: enfundar l'espasa (clau per fusionar-te amb el teu Doble!)</li>
+          </ul>
+        </div>
+      </div>
+      <div class="tips-box">
+        <strong>Consell per a mòbil i iPad:</strong>
+        <ul>
+          <li>Pots afegir aquesta pàgina a la <strong>pantalla d'inici</strong> (Compartir → Afegir a la pantalla d'inici) per jugar-hi com una app a pantalla completa!</li>
+        </ul>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>

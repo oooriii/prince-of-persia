@@ -23,19 +23,34 @@ const btnStart = document.getElementById('btn-start');
 const btnTitleHelp = document.getElementById('btn-title-help');
 const btnRestart = document.getElementById('btn-restart');
 const btnMute = document.getElementById('btn-mute');
+const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnHelp = document.getElementById('btn-help');
 const btnCloseHelp = document.getElementById('btn-close-help');
 const helpDialog = document.getElementById('help-dialog');
 const levelSelect = document.getElementById('level-select');
+const gripLevelSelect = document.getElementById('grip-level-select');
+const carefulBtns = document.querySelectorAll('.action-careful');
+const carefulLabels = document.querySelectorAll('.careful-label');
+const muteMiniBtns = document.querySelectorAll('[data-trigger="mute"]');
 
-// Populate level selector dynamically from LEVELS
-levelSelect.innerHTML = '';
-LEVELS.forEach((lvl, idx) => {
-  const opt = document.createElement('option');
-  opt.value = String(idx);
-  opt.textContent = lvl.shortName || lvl.name;
-  levelSelect.appendChild(opt);
-});
+// Populate both desktop and handheld level selectors
+function populateLevelSelect(sel, compact = false) {
+  if (!sel) return;
+  sel.innerHTML = '';
+  LEVELS.forEach((lvl, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = compact ? `N${idx + 1}: ${lvl.shortName.replace(/^Nivell \d+:\s*/, '')}` : (lvl.shortName || lvl.name);
+    sel.appendChild(opt);
+  });
+}
+populateLevelSelect(levelSelect, false);
+populateLevelSelect(gripLevelSelect, true);
+
+function syncLevelSelects(idx) {
+  if (levelSelect) levelSelect.value = String(idx);
+  if (gripLevelSelect) gripLevelSelect.value = String(idx);
+}
 
 // Game state
 let mode = 'title'; // title, cutscene, playing, dead, levelclear, victory, timeout
@@ -44,9 +59,10 @@ let world = new WorldState(LEVELS[0]);
 let remainingSeconds = TOTAL_GAME_SECONDS;
 let deathDelay = 0;
 let lastTime = 0;
+let lastSwordDrawnUI = false;
 
-// Input state (keyboard + touch)
-const held = {
+// Input state (keyboard + multi-touch pointers)
+const keyHeld = {
   left: false,
   right: false,
   up: false,
@@ -57,6 +73,9 @@ const held = {
   sheathe: false,
 };
 
+// Map pointerId -> { action, el } for rock-solid multi-touch!
+const activePointers = new Map();
+
 const pressedQueue = {
   up: false,
   down: false,
@@ -65,6 +84,22 @@ const pressedQueue = {
   parry: false,
   sheathe: false,
 };
+
+function isActionHeld(action) {
+  if (keyHeld[action]) return true;
+  for (const entry of activePointers.values()) {
+    if (entry.action === action) return true;
+  }
+  return false;
+}
+
+function clearAllInputs() {
+  for (const k of Object.keys(keyHeld)) keyHeld[k] = false;
+  for (const entry of activePointers.values()) {
+    entry.el.classList.remove('active');
+  }
+  activePointers.clear();
+}
 
 function mapKeyToAction(code) {
   switch (code) {
@@ -127,7 +162,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Enter' && mode !== 'playing') {
-    if (mode === 'title') beginWithIntro(Number(levelSelect.value) || 0);
+    if (mode === 'title') beginWithIntro(Number(levelSelect?.value) || 0);
     else btnStatePrimary.click();
     return;
   }
@@ -137,20 +172,18 @@ window.addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
     e.preventDefault();
   }
-  if (!held[action] && action in pressedQueue) {
+  if (!keyHeld[action] && action in pressedQueue) {
     pressedQueue[action] = true;
   }
-  held[action] = true;
+  keyHeld[action] = true;
 });
 
 window.addEventListener('keyup', (e) => {
   const action = mapKeyToAction(e.code);
-  if (action) held[action] = false;
+  if (action) keyHeld[action] = false;
 });
 
-window.addEventListener('blur', () => {
-  for (const k of Object.keys(held)) held[k] = false;
-});
+window.addEventListener('blur', clearAllInputs);
 
 // Click/tap canvas skips active cutscene
 canvas.addEventListener('pointerdown', () => {
@@ -160,71 +193,123 @@ canvas.addEventListener('pointerdown', () => {
   }
 });
 
-// Touch buttons
+// Multi-touch handheld controls (supports simultaneous D-pad + Attack/Parry!)
 document.querySelectorAll('.touch-btn').forEach((btn) => {
-  const action = btn.dataset.action;
-  const press = (e) => {
+  const rawAction = btn.dataset.action;
+
+  btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     sound.init();
     if (mode === 'cutscene') {
       cutscenes.skip();
       return;
     }
-    // On mobile, tapping PAS while sword is drawn sheathes the sword (lets you merge with Shadow!)
-    const mapped = (action === 'careful' && world.prince.swordDrawn) ? 'sheathe' : action;
-    if (!held[mapped] && mapped in pressedQueue) pressedQueue[mapped] = true;
-    held[mapped] = true;
+    try { btn.setPointerCapture(e.pointerId); } catch {}
+    const mapped = (rawAction === 'careful' && world.prince.swordDrawn) ? 'sheathe' : rawAction;
+    if (!isActionHeld(mapped) && mapped in pressedQueue) {
+      pressedQueue[mapped] = true;
+    }
+    activePointers.set(e.pointerId, { action: mapped, el: btn });
     btn.classList.add('active');
-  };
-  const release = (e) => {
+  });
+
+  const releasePointer = (e) => {
     e.preventDefault();
-    held[action] = false;
-    if (action === 'careful') held.sheathe = false;
-    btn.classList.remove('active');
+    const entry = activePointers.get(e.pointerId);
+    if (entry) {
+      entry.el.classList.remove('active');
+      activePointers.delete(e.pointerId);
+    } else {
+      btn.classList.remove('active');
+    }
   };
-  btn.addEventListener('pointerdown', press);
-  btn.addEventListener('pointerup', release);
-  btn.addEventListener('pointercancel', release);
-  btn.addEventListener('pointerleave', release);
+
+  btn.addEventListener('pointerup', releasePointer);
+  btn.addEventListener('pointercancel', releasePointer);
+  btn.addEventListener('lostpointercapture', releasePointer);
 });
+
+// Fullscreen toggle helper
+function toggleFullscreen() {
+  const root = document.documentElement;
+  if (!document.fullscreenElement) {
+    if (root.requestFullscreen) root.requestFullscreen().catch(() => {});
+    else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+  } else {
+    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+  }
+}
 
 function toggleMute() {
   const muted = sound.toggleMute();
-  btnMute.setAttribute('aria-pressed', String(muted));
-  btnMute.textContent = muted ? '🔇 Silenci' : '🔊 So';
+  if (btnMute) {
+    btnMute.setAttribute('aria-pressed', String(muted));
+    btnMute.textContent = btnMute.textContent.length > 2 ? (muted ? '🔇 Silenci' : '🔊 So') : (muted ? '🔇' : '🔊');
+  }
+  muteMiniBtns.forEach((b) => {
+    b.textContent = muted ? '🔇' : '🔊';
+  });
 }
 
 function openHelp() {
   if (!helpDialog.open) helpDialog.showModal();
 }
 
-btnMute.addEventListener('click', toggleMute);
-btnHelp.addEventListener('click', openHelp);
+// Wire toolbar & grip mini-buttons
+if (btnMute) btnMute.addEventListener('click', toggleMute);
+if (btnHelp) btnHelp.addEventListener('click', openHelp);
+if (btnFullscreen) btnFullscreen.addEventListener('click', toggleFullscreen);
 btnTitleHelp.addEventListener('click', openHelp);
 btnCloseHelp.addEventListener('click', () => helpDialog.close());
 helpDialog.addEventListener('click', (e) => {
   if (e.target === helpDialog) helpDialog.close();
 });
 
+document.querySelectorAll('[data-trigger]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sound.init();
+    const trg = btn.dataset.trigger;
+    if (trg === 'restart') {
+      if (mode === 'title') beginWithIntro(currentLevelIndex);
+      else restartCurrentLevel();
+    } else if (trg === 'mute') {
+      toggleMute();
+    } else if (trg === 'help') {
+      openHelp();
+    } else if (trg === 'fullscreen') {
+      toggleFullscreen();
+    }
+  });
+});
+
 btnStart.addEventListener('click', () => {
   sound.init();
-  beginWithIntro(Number(levelSelect.value) || 0);
+  beginWithIntro(Number(levelSelect?.value) || 0);
 });
 
-btnRestart.addEventListener('click', () => {
-  sound.init();
-  if (mode === 'title') {
-    beginWithIntro(Number(levelSelect.value) || 0);
-  } else {
-    restartCurrentLevel();
-  }
-});
+if (btnRestart) {
+  btnRestart.addEventListener('click', () => {
+    sound.init();
+    if (mode === 'title') {
+      beginWithIntro(Number(levelSelect?.value) || 0);
+    } else {
+      restartCurrentLevel();
+    }
+  });
+}
 
-levelSelect.addEventListener('change', () => {
-  sound.init();
-  const idx = Number(levelSelect.value);
-  startGame(idx, idx === 0);
-});
+function onLevelChange(sel) {
+  if (!sel) return;
+  sel.addEventListener('change', () => {
+    sound.init();
+    const idx = Number(sel.value);
+    startGame(idx, idx === 0);
+    sel.blur();
+  });
+}
+onLevelChange(levelSelect);
+onLevelChange(gripLevelSelect);
 
 btnStateSecondary.addEventListener('click', () => {
   showTitle();
@@ -233,6 +318,7 @@ btnStateSecondary.addEventListener('click', () => {
 function showTitle() {
   mode = 'title';
   cutscenes.active = false;
+  clearAllInputs();
   overlayState.hidden = true;
   overlayTitle.hidden = false;
 }
@@ -252,14 +338,14 @@ function playCutscene(key, onDone) {
   mode = 'cutscene';
   overlayTitle.hidden = true;
   overlayState.hidden = true;
-  for (const k of Object.keys(held)) held[k] = false;
+  clearAllInputs();
   cutscenes.play(key, onDone);
   canvas.focus();
 }
 
 function startGame(levelIdx, resetTimer = false, carryHp = null, carryMaxHp = null) {
   currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelIdx));
-  levelSelect.value = String(currentLevelIndex);
+  syncLevelSelects(currentLevelIndex);
   if (resetTimer) remainingSeconds = TOTAL_GAME_SECONDS;
   world = new WorldState(LEVELS[currentLevelIndex], carryHp, carryMaxHp);
   deathDelay = 0;
@@ -298,6 +384,16 @@ function showStateOverlay({ icon, title, desc, stats = [], primaryLabel, onPrima
   overlayState.hidden = false;
 }
 
+function syncDynamicTouchLabels() {
+  const drawn = mode === 'playing' && world.prince.swordDrawn;
+  if (drawn === lastSwordDrawnUI) return;
+  lastSwordDrawnUI = drawn;
+  carefulBtns.forEach((b) => b.classList.toggle('sheathe-mode', drawn));
+  carefulLabels.forEach((lbl) => {
+    lbl.textContent = drawn ? 'ENFUNDAR (Q)' : 'PAS LENT';
+  });
+}
+
 function stepGame(dt) {
   if (mode === 'cutscene') {
     cutscenes.update(dt);
@@ -322,14 +418,14 @@ function stepGame(dt) {
   }
 
   const frameInput = {
-    left: held.left,
-    right: held.right,
-    up: held.up,
-    down: held.down,
-    careful: held.careful,
-    attack: held.attack,
-    parry: held.parry,
-    sheathe: held.sheathe,
+    left: isActionHeld('left'),
+    right: isActionHeld('right'),
+    up: isActionHeld('up'),
+    down: isActionHeld('down'),
+    careful: isActionHeld('careful'),
+    attack: isActionHeld('attack'),
+    parry: isActionHeld('parry'),
+    sheathe: isActionHeld('sheathe'),
     upPressed: pressedQueue.up,
     downPressed: pressedQueue.down,
     carefulPressed: pressedQueue.careful,
@@ -345,6 +441,7 @@ function stepGame(dt) {
   pressedQueue.sheathe = false;
 
   world.update(dt, frameInput);
+  syncDynamicTouchLabels();
 
   if (!world.prince.alive) {
     deathDelay += dt;
@@ -358,7 +455,7 @@ function stepGame(dt) {
           `Nivell ${currentLevelIndex + 1} / ${LEVELS.length}`,
           `Temps restant: ${formatTime(remainingSeconds)}`,
         ],
-        primaryLabel: '↺ Reintentar nivell (Enter)',
+        primaryLabel: '↺ Reintentar nivell',
         onPrimary: () => restartCurrentLevel(),
       });
     }

@@ -2,7 +2,9 @@
 <html lang="ca">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#120c09">
+  <link rel="manifest" href="manifest.webmanifest">
   <title>Príncep de Pèrsia — Remake Clàssic (1989)</title>
   <meta name="description" content="Remake jugable al navegador del mític Prince of Persia (1989): 6 fases progressives, duels tàctics d'espasa (alt/mig/baix), escenes animades i trampes.">
   <link rel="stylesheet" href="styles.css">
@@ -28,49 +30,97 @@
         <button id="btn-restart" class="tool-btn" type="button" title="Reiniciar nivell (R)">↺ Reiniciar</button>
         <button id="btn-mute" class="tool-btn" type="button" title="Silenciar so (M)" aria-pressed="false">🔊 So</button>
         <button id="btn-help" class="tool-btn accent" type="button" title="Controls i guia (H)">? Controls</button>
+        <a class="tool-btn mode-link" href="mobile.html" title="Obrir versió consola portàtil per a mòbil i tauleta">📱 Portàtil</a>
       </div>
     </header>
 
-    <main class="stage-wrap">
-      <div class="cabinet-frame">
-        <canvas id="game-canvas" width="640" height="384" tabindex="0" aria-label="Pantalla del joc Príncep de Pèrsia"></canvas>
-
-        <!-- Title / Intro Overlay -->
-        <div id="overlay-title" class="overlay visible" role="region" aria-label="Menú principal">
-          <div class="overlay-card title-card">
-            <div class="persian-arch" aria-hidden="true">✦ ☽ ✦</div>
-            <h2>PRÍNCEP DE PÈRSIA</h2>
-            <p class="lore">
-              El Gran Visir t'ha tancat a les profunditats del palau.<br>
-              Tens <strong>60 minuts</strong> per superar <strong>6 nivells</strong>, dominar els duels d'espasa<br>
-              (alt, mig i baix), vèncer el mític <em>Guàrdia Gras</em> i salvar la Princesa.
-            </p>
-            <div class="title-actions">
-              <button id="btn-start" class="primary-btn" type="button">▶ Començar l'aventura</button>
-              <button id="btn-title-help" class="secondary-btn" type="button">Veure controls</button>
-            </div>
-            <p class="quick-keys">
-              <kbd>←</kbd><kbd>→</kbd> Córrer · <kbd>↑</kbd>/<kbd>↓</kbd> Saltar / Alçada d'espasa · <kbd>F</kbd> Atacar · <kbd>Espai</kbd> Parada · <kbd>Shift</kbd> Pas lent
-            </p>
-          </div>
+    <main class="stage-wrap handheld-deck">
+      <!-- Left Side Grip (hidden on desktop, automatically visible on mobile/tablet!) -->
+      <aside class="grip-panel grip-left" aria-label="Controls de moviment">
+        <div class="grip-mini-bar">
+          <button class="mini-btn" data-trigger="restart" type="button" title="Reiniciar nivell" aria-label="Reiniciar">↺</button>
+          <button class="mini-btn" data-trigger="mute" type="button" title="So" aria-label="Silenciar o activar so">🔊</button>
         </div>
 
-        <!-- Level Complete / Victory / Game Over Overlay -->
-        <div id="overlay-state" class="overlay" hidden role="region" aria-live="polite">
-          <div class="overlay-card">
-            <div id="state-icon" class="persian-arch" aria-hidden="true">✦</div>
-            <h2 id="state-title">NIVELL COMPLETAT</h2>
-            <p id="state-desc" class="lore"></p>
-            <div id="state-stats" class="stats-row"></div>
-            <div class="title-actions">
-              <button id="btn-state-primary" class="primary-btn" type="button">Continuar</button>
-              <button id="btn-state-secondary" class="secondary-btn" type="button">Tornar al menú</button>
+        <div class="dpad-cross" role="group" aria-label="Creueta direccional">
+          <button class="touch-btn dpad-up" data-action="up" type="button" aria-label="Amunt / Saltar / Alt">▲</button>
+          <button class="touch-btn dpad-left" data-action="left" type="button" aria-label="Esquerra">◀</button>
+          <div class="dpad-center" aria-hidden="true">✦</div>
+          <button class="touch-btn dpad-right" data-action="right" type="button" aria-label="Dreta">▶</button>
+          <button class="touch-btn dpad-down" data-action="down" type="button" aria-label="Avall / Ajupir-se / Baix">▼</button>
+        </div>
+
+        <p class="grip-hint">↑↓ Alçada espasa</p>
+      </aside>
+
+      <div class="screen-bay">
+        <div class="cabinet-frame">
+          <canvas id="game-canvas" width="640" height="384" tabindex="0" aria-label="Pantalla del joc Príncep de Pèrsia"></canvas>
+
+          <!-- Title / Intro Overlay -->
+          <div id="overlay-title" class="overlay visible" role="region" aria-label="Menú principal">
+            <div class="overlay-card title-card">
+              <div class="persian-arch" aria-hidden="true">✦ ☽ ✦</div>
+              <h2>PRÍNCEP DE PÈRSIA</h2>
+              <p class="lore">
+                El Gran Visir t'ha tancat a les profunditats del palau.<br>
+                Tens <strong>60 minuts</strong> per superar <strong>6 nivells</strong>, dominar els duels d'espasa<br>
+                (alt, mig i baix), vèncer el mític <em>Guàrdia Gras</em> i salvar la Princesa.
+              </p>
+              <div class="title-actions">
+                <button id="btn-start" class="primary-btn" type="button">▶ Començar l'aventura</button>
+                <button id="btn-title-help" class="secondary-btn" type="button">Veure controls</button>
+              </div>
+              <p class="quick-keys">
+                <kbd>←</kbd><kbd>→</kbd> Córrer · <kbd>↑</kbd>/<kbd>↓</kbd> Saltar / Alçada d'espasa · <kbd>F</kbd> Atacar · <kbd>Espai</kbd> Parada · <kbd>Shift</kbd> Pas lent
+              </p>
+            </div>
+          </div>
+
+          <!-- Level Complete / Victory / Game Over Overlay -->
+          <div id="overlay-state" class="overlay" hidden role="region" aria-live="polite">
+            <div class="overlay-card">
+              <div id="state-icon" class="persian-arch" aria-hidden="true">✦</div>
+              <h2 id="state-title">NIVELL COMPLETAT</h2>
+              <p id="state-desc" class="lore"></p>
+              <div id="state-stats" class="stats-row"></div>
+              <div class="title-actions">
+                <button id="btn-state-primary" class="primary-btn" type="button">Continuar</button>
+                <button id="btn-state-secondary" class="secondary-btn" type="button">Tornar al menú</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- Compact Control Strip under canvas -->
+      <!-- Right Side Grip (hidden on desktop, automatically visible on mobile/tablet!) -->
+      <aside class="grip-panel grip-right" aria-label="Controls d'acció">
+        <div class="grip-mini-bar">
+          <button class="mini-btn" data-trigger="fullscreen" type="button" title="Pantalla completa" aria-label="Pantalla completa">⛶</button>
+          <button class="mini-btn" data-trigger="help" type="button" title="Controls" aria-label="Guia i controls">?</button>
+        </div>
+
+        <div class="action-cluster">
+          <button class="touch-btn round-btn action-attack" data-action="attack" type="button" aria-label="Atacar">
+            <span class="btn-glyph">⚔</span>
+            <span class="btn-sub">ATAC</span>
+          </button>
+          <button class="touch-btn round-btn action-parry" data-action="parry" type="button" aria-label="Parar o saltar">
+            <span class="btn-glyph">🛡</span>
+            <span class="btn-sub">PARAR</span>
+          </button>
+          <button class="touch-btn pill-btn action-careful" data-action="careful" type="button" aria-label="Pas prudent o enfundar">
+            <span class="careful-label">PAS LENT</span>
+          </button>
+        </div>
+
+        <label class="grip-level-wrap" for="grip-level-select">
+          <span class="sr-only">Triar nivell</span>
+          <select id="grip-level-select" class="grip-select" title="Triar nivell"></select>
+        </label>
+      </aside>
+
+      <!-- Compact Control Strip under canvas (desktop only) -->
       <section class="controls-legend" aria-label="Resum de controls">
         <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> Moure's</span>
         <span><kbd>↑</kbd> / <kbd>↓</kbd> Saltar · Baixar · <strong>Alçada d'espasa</strong></span>
@@ -79,23 +129,6 @@
         <span><kbd>Shift</kbd> Pas prudent (punxes!)</span>
         <span><kbd>Q</kbd> Enfundar</span>
       </section>
-
-      <!-- Touch Controls (Mobile / Tablet) -->
-      <div class="touch-controls" aria-label="Controls tàctils">
-        <div class="touch-dpad">
-          <button class="touch-btn" data-action="left" type="button" aria-label="Esquerra">◀</button>
-          <div class="touch-vert">
-            <button class="touch-btn" data-action="up" type="button" aria-label="Amunt / Alt">▲</button>
-            <button class="touch-btn" data-action="down" type="button" aria-label="Avall / Baix">▼</button>
-          </div>
-          <button class="touch-btn" data-action="right" type="button" aria-label="Dreta">▶</button>
-        </div>
-        <div class="touch-actions">
-          <button class="touch-btn action-careful" data-action="careful" type="button">PAS</button>
-          <button class="touch-btn action-parry" data-action="parry" type="button" aria-label="Parar / Saltar">🛡</button>
-          <button class="touch-btn action-attack" data-action="attack" type="button" aria-label="Atacar">⚔</button>
-        </div>
-      </div>
     </main>
   </div>
 
@@ -123,12 +156,12 @@
             <li><kbd>↑</kbd> (mantenir): Apuntar <strong>ALT (▲)</strong> · Neutral: <strong>MIG (▬)</strong> · <kbd>↓</kbd>: <strong>BAIX (▼)</strong></li>
             <li><kbd>F</kbd> / <kbd>J</kbd> / <kbd>Shift</kbd>: <strong>Atacar</strong> a l'alçada triada. Si piques a la zona que protegeix el guàrdia, et bloquejarà i contraatacarà!</li>
             <li><kbd>Espai</kbd> / <kbd>K</kbd>: <strong>Parada perfecta</strong>! Prem-ho a l'alçada del cop enemic per desequilibrar-lo i clavar un contraatac segur.</li>
-            <li><kbd>Q</kbd> / <kbd>X</kbd>: Enfundar l'espasa per fugir</li>
+            <li><kbd>Q</kbd> / <kbd>X</kbd>: Enfundar l'espasa (clau per fusionar-te amb el teu Doble!)</li>
           </ul>
         </div>
       </div>
       <div class="tips-box">
-        <strong>Consells per vèncer el Guàrdia Gras i el Gran Visir:</strong>
+        <strong>Consells per vèncer el Guàrdia Gras, el teu Doble i el Gran Visir:</strong>
         <ul>
           <li>Observa els <strong>3 indicadors (▲ ▬ ▼)</strong> del guàrdia: ataca on <strong>NO</strong> té la guàrdia!</li>
           <li>Quan l'espasa enemiga brilli en <strong>vermell (cop pesat)</strong>, un bloqueig passiu no n'hi ha prou: fes una <strong>Parada Perfecta (<kbd>Espai</kbd>)</strong> a la seva alçada!</li>
