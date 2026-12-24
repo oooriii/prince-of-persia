@@ -818,3 +818,60 @@ kbd {
 .tips-box li strong {
   color: var(--text-main);
 }
+
+/* Secret 1989 Cheat Box inside Controls Dialog */
+.cheat-box {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: rgba(20, 13, 24, 0.72);
+  border: 1px solid #593e66;
+  border-radius: 10px;
+}
+
+.cheat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cheat-row label {
+  font-size: 0.85rem;
+  color: var(--gold);
+}
+
+.cheat-input {
+  flex: 1;
+  min-width: 120px;
+  max-width: 190px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: #140d0a;
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.cheat-input:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+
+.cheat-panel {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(140, 102, 51, 0.35);
+}
+
+.cheat-active-msg {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  color: #e4c2ff;
+}
+
+.cheat-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

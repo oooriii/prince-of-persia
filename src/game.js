@@ -1,4 +1,4 @@
-import { TOTAL_GAME_SECONDS } from './constants.js';
+import { TOTAL_GAME_SECONDS, COLS, ROWS, TILE_W, floorY, hasFloor, TILE } from './constants.js';
 import { LEVELS } from './levels.js';
 import { WorldState } from './entities.js';
 import { Renderer } from './renderer.js';
@@ -32,20 +32,60 @@ const gripLevelSelect = document.getElementById('grip-level-select');
 const carefulBtns = document.querySelectorAll('.action-careful');
 const carefulLabels = document.querySelectorAll('.careful-label');
 const muteMiniBtns = document.querySelectorAll('[data-trigger="mute"]');
+const cheatInput = document.getElementById('cheat-input');
+const btnCheatApply = document.getElementById('btn-cheat-apply');
+const cheatPanel = document.getElementById('cheat-panel');
 
-// Populate both desktop and handheld level selectors
+// Progression & classic 1989 MEGAHIT cheat state
+const STORAGE_UNLOCK_KEY = 'pop1989_unlocked_level';
+let unlockedLevel = 0;
+try {
+  const saved = Number(localStorage.getItem(STORAGE_UNLOCK_KEY));
+  if (Number.isInteger(saved) && saved >= 0 && saved < LEVELS.length) {
+    unlockedLevel = saved;
+  }
+} catch {}
+
+let cheatsEnabled = false;
+let secretKeyBuffer = '';
+
+function saveUnlockedLevel(idx) {
+  if (idx > unlockedLevel) {
+    unlockedLevel = Math.min(LEVELS.length - 1, idx);
+    try { localStorage.setItem(STORAGE_UNLOCK_KEY, String(unlockedLevel)); } catch {}
+    refreshLevelSelects();
+  }
+}
+
+// Populate both desktop and handheld level selectors (locking unbeaten levels unless MEGAHIT is active!)
 function populateLevelSelect(sel, compact = false) {
   if (!sel) return;
+  const prevVal = sel.value;
   sel.innerHTML = '';
   LEVELS.forEach((lvl, idx) => {
     const opt = document.createElement('option');
+    const isUnlocked = cheatsEnabled || idx <= unlockedLevel;
     opt.value = String(idx);
-    opt.textContent = compact ? `N${idx + 1}: ${lvl.shortName.replace(/^Nivell \d+:\s*/, '')}` : (lvl.shortName || lvl.name);
+    opt.disabled = !isUnlocked;
+    const baseLabel = compact
+      ? `N${idx + 1}: ${lvl.shortName.replace(/^Nivell \d+:\s*/, '')}`
+      : (lvl.shortName || lvl.name);
+    opt.textContent = isUnlocked ? baseLabel : `🔒 ${baseLabel}`;
     sel.appendChild(opt);
   });
+  if (prevVal !== '' && Number(prevVal) < LEVELS.length) {
+    sel.value = prevVal;
+  }
 }
-populateLevelSelect(levelSelect, false);
-populateLevelSelect(gripLevelSelect, true);
+
+function refreshLevelSelects() {
+  populateLevelSelect(levelSelect, false);
+  populateLevelSelect(gripLevelSelect, true);
+  syncLevelSelects(currentLevelIndex);
+}
+
+let currentLevelIndex = 0;
+refreshLevelSelects();
 
 function syncLevelSelects(idx) {
   if (levelSelect) levelSelect.value = String(idx);
@@ -54,7 +94,6 @@ function syncLevelSelects(idx) {
 
 // Game state
 let mode = 'title'; // title, cutscene, playing, dead, levelclear, victory, timeout
-let currentLevelIndex = 0;
 let world = new WorldState(LEVELS[0]);
 let remainingSeconds = TOTAL_GAME_SECONDS;
 let deathDelay = 0;
@@ -135,10 +174,140 @@ function mapKeyToAction(code) {
   }
 }
 
+function activateMegahit() {
+  if (!cheatsEnabled) {
+    cheatsEnabled = true;
+    sound.init();
+    sound.swordPickup();
+    refreshLevelSelects();
+    if (cheatPanel) cheatPanel.hidden = false;
+    if (cheatInput) cheatInput.value = 'megahit';
+  }
+  world.showMessage('✦ MODE TRUCS (MEGAHIT) ACTIVAT! Tots els nivells desbloquejats!', 4.6);
+}
+
+function runCheat(kind) {
+  if (!cheatsEnabled) return;
+  sound.init();
+  const p = world.prince;
+
+  if (kind === 'feather') {
+    if (mode !== 'playing' || !p.alive) return;
+    p.featherTimer = 30;
+    sound.potion(true);
+    world.spawnParticles(world.curRx, world.curRy, p.x, p.y - 36, 18, {
+      color: '#6ce2ff',
+      speedMin: 25,
+      speedMax: 110,
+      vyBias: -90,
+      life: 0.7,
+    });
+    world.showMessage('✦ TRUC (Shift+W): Caiguda de Ploma activada 30s!', 3.2);
+  } else if (kind === 'resurrect') {
+    if (mode !== 'dead' && p.alive) return;
+    mode = 'playing';
+    overlayState.hidden = true;
+    deathDelay = 0;
+    p.alive = true;
+    p.hp = p.maxHp;
+    p.state = 'idle';
+    p.vx = 0;
+    p.vy = 0;
+    p.invulnTimer = 2.2;
+    p.featherTimer = Math.max(p.featherTimer, 4);
+    // Ensure Prince is placed on a safe floor tile (not stuck over spikes or abyss)
+    const curCol = Math.max(0, Math.min(COLS - 1, Math.floor(p.x / TILE_W)));
+    const curRow = Math.max(0, Math.min(ROWS - 1, Math.floor((p.y - 8) / 112)));
+    const curTile = world.getTile(world.curRx, world.curRy, curCol, curRow);
+    if (!hasFloor(curTile) || curTile === TILE.SPIKES || curTile === TILE.CHOMPER || p.y > 336) {
+      // Find nearest safe floor tile in current room
+      let placed = false;
+      for (let r = curRow; r >= 0 && !placed; r--) {
+        for (let d = 0; d < COLS && !placed; d++) {
+          for (const c of [curCol - d, curCol + d]) {
+            if (c < 0 || c >= COLS) continue;
+            const ch = world.getTile(world.curRx, world.curRy, c, r);
+            if (hasFloor(ch) && ch !== TILE.SPIKES && ch !== TILE.CHOMPER) {
+              p.x = c * TILE_W + TILE_W * 0.5;
+              p.y = floorY(r);
+              placed = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    p.grounded = true;
+    p.fallStartY = p.y;
+    sound.shadowMerge();
+    world.spawnParticles(world.curRx, world.curRy, p.x, p.y - 34, 24, {
+      color: '#ffe680',
+      speedMin: 35,
+      speedMax: 150,
+      vyBias: -80,
+      life: 0.7,
+    });
+    world.showMessage('✦ TRUC (Shift+R): Has ressuscitat!', 3.2);
+    canvas.focus();
+  } else if (kind === 'maxhp') {
+    if (mode !== 'playing' || !p.alive) return;
+    p.maxHp = Math.min(8, p.maxHp + 1);
+    p.hp = p.maxHp;
+    sound.potion(true);
+    world.showMessage('✦ TRUC (Shift+T): +1 Vida Màxima i salut completa!', 3.0);
+  } else if (kind === 'killguard') {
+    if (mode !== 'playing') return;
+    let killed = false;
+    for (const g of world.guards) {
+      if (g.alive && g.rx === world.curRx && g.ry === world.curRy) {
+        g.alive = false;
+        g.merged = g.rank === 'shadow';
+        g.state = 'dead';
+        killed = true;
+      }
+    }
+    if (killed) {
+      sound.hit(true);
+      world.showMessage('✦ TRUC (Shift+K): Guàrdia derrotat!', 2.6);
+    }
+  } else if (kind === 'skip') {
+    if (currentLevelIndex < LEVELS.length - 1) {
+      const nextIdx = currentLevelIndex + 1;
+      saveUnlockedLevel(nextIdx);
+      startGame(nextIdx, false, p.hp, p.maxHp);
+      world.showMessage(`✦ TRUC (Shift+L): Salt al ${LEVELS[nextIdx].shortName}`, 3.2);
+    }
+  } else if (kind === 'time') {
+    remainingSeconds = Math.min(TOTAL_GAME_SECONDS, remainingSeconds + 300);
+    sound.potion(false);
+    world.showMessage('✦ TRUC (+): +5 minuts al rellotge!', 2.6);
+  }
+}
+
 window.addEventListener('keydown', (e) => {
   if (helpDialog.open) {
     if (e.code === 'Escape') helpDialog.close();
     return;
+  }
+
+  // Classic 1989 secret typing detector ("megahit")
+  if (e.key && e.key.length === 1 && /[a-zA-Z]/.test(e.key)) {
+    secretKeyBuffer = (secretKeyBuffer + e.key.toLowerCase()).slice(-10);
+    if (secretKeyBuffer.endsWith('megahit')) {
+      secretKeyBuffer = '';
+      activateMegahit();
+      return;
+    }
+  }
+
+  // Classic 1989 MEGAHIT hotkeys (Shift + W/R/L/T/K/+)
+  if (cheatsEnabled && e.shiftKey) {
+    if (e.code === 'KeyW') { e.preventDefault(); runCheat('feather'); return; }
+    if (e.code === 'KeyR') { e.preventDefault(); runCheat('resurrect'); return; }
+    if (e.code === 'KeyL') { e.preventDefault(); runCheat('skip'); return; }
+    if (e.code === 'KeyT') { e.preventDefault(); runCheat('maxhp'); return; }
+    if (e.code === 'KeyK') { e.preventDefault(); runCheat('killguard'); return; }
+    if (e.code === 'Equal' || e.key === '+') { e.preventDefault(); runCheat('time'); return; }
   }
 
   if (mode === 'cutscene') {
@@ -266,6 +435,33 @@ helpDialog.addEventListener('click', (e) => {
   if (e.target === helpDialog) helpDialog.close();
 });
 
+// Secret cheat input & buttons inside Controls modal (great for mobile/iPad too!)
+function handleCheatInputSubmit() {
+  if (!cheatInput) return;
+  const val = cheatInput.value.trim().toLowerCase();
+  if (val === 'megahit' || val === 'prince megahit') {
+    activateMegahit();
+  } else {
+    cheatInput.value = '';
+    cheatInput.placeholder = 'Codi desconegut... (megahit)';
+  }
+}
+if (btnCheatApply) btnCheatApply.addEventListener('click', handleCheatInputSubmit);
+if (cheatInput) {
+  cheatInput.addEventListener('keydown', (e) => {
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      handleCheatInputSubmit();
+    }
+  });
+}
+document.querySelectorAll('[data-cheat]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    helpDialog.close();
+    runCheat(btn.dataset.cheat);
+  });
+});
+
 document.querySelectorAll('[data-trigger]').forEach((btn) => {
   btn.addEventListener('click', () => {
     sound.init();
@@ -304,6 +500,11 @@ function onLevelChange(sel) {
   sel.addEventListener('change', () => {
     sound.init();
     const idx = Number(sel.value);
+    if (!cheatsEnabled && idx > unlockedLevel) {
+      syncLevelSelects(currentLevelIndex);
+      world.showMessage('Has de superar els nivells anteriors per desbloquejar-lo!', 3.2);
+      return;
+    }
     startGame(idx, idx === 0);
     sel.blur();
   });
@@ -455,8 +656,8 @@ function stepGame(dt) {
           `Nivell ${currentLevelIndex + 1} / ${LEVELS.length}`,
           `Temps restant: ${formatTime(remainingSeconds)}`,
         ],
-        primaryLabel: '↺ Reintentar nivell',
-        onPrimary: () => restartCurrentLevel(),
+        primaryLabel: cheatsEnabled ? '✨ Ressuscitar aquí (Shift+R)' : '↺ Reintentar nivell',
+        onPrimary: () => (cheatsEnabled ? runCheat('resurrect') : restartCurrentLevel()),
       });
     }
     return;
@@ -468,6 +669,7 @@ function stepGame(dt) {
     const savedMaxHp = world.prince.maxHp;
 
     if (isFinal) {
+      saveUnlockedLevel(LEVELS.length - 1);
       const elapsed = TOTAL_GAME_SECONDS - remainingSeconds;
       playCutscene('victory', () => {
         mode = 'victory';
@@ -486,6 +688,7 @@ function stepGame(dt) {
       });
     } else {
       const nextIdx = currentLevelIndex + 1;
+      saveUnlockedLevel(nextIdx);
       const interludeKey = `interlude_${nextIdx}`;
       playCutscene(interludeKey, () => {
         startGame(nextIdx, false, savedHp, savedMaxHp);
