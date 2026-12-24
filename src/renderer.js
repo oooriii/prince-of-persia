@@ -126,8 +126,15 @@ export class Renderer {
 
     // Draw Guards
     for (const g of world.guards) {
-      if (g.rx === world.curRx && g.ry === world.curRy) {
+      if (g.rx === world.curRx && g.ry === world.curRy && !g.merged) {
         this._drawGuard(ctx, g);
+      }
+    }
+
+    // Draw Scripted Shadow Actors (Mirror Escape & Potion Thief!)
+    for (const sa of world.shadowActors) {
+      if (sa.active && sa.rx === world.curRx && sa.ry === world.curRy) {
+        this._drawShadowActor(ctx, sa);
       }
     }
 
@@ -331,9 +338,144 @@ export class Renderer {
         } else if (ch === TILE.EXIT) {
           const gate = world.gates.get(keyOf(world.curRx, world.curRy, c, r));
           this._drawArchedDoor(ctx, pal, x + TILE_W * 0.5, fy, gate ? gate.open : 0, true);
+        } else if (ch === TILE.MIRROR) {
+          const mirror = world.mirrors.get(keyOf(world.curRx, world.curRy, c, r));
+          this._drawMagicMirror(ctx, x + TILE_W * 0.5, fy, mirror, world.prince);
         }
       }
     }
+  }
+
+  _drawMagicMirror(ctx, cx, fy, mirror, prince) {
+    const h = 76;
+    const broken = mirror ? mirror.broken : false;
+
+    // Mystical aura behind intact mirror
+    if (!broken) {
+      const glow = ctx.createRadialGradient(cx, fy - h * 0.5, 4, cx, fy - h * 0.5, 48);
+      glow.addColorStop(0, 'rgba(185, 130, 255, 0.34)');
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, fy - h * 0.5, 48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Ornate gilded arched mirror frame (narrower side-on architectural look)
+    ctx.fillStyle = '#c49645';
+    ctx.beginPath();
+    ctx.moveTo(cx - 11, fy);
+    ctx.lineTo(cx - 11, fy - h + 14);
+    ctx.quadraticCurveTo(cx - 11, fy - h - 4, cx, fy - h - 8);
+    ctx.quadraticCurveTo(cx + 11, fy - h - 4, cx + 11, fy - h + 14);
+    ctx.lineTo(cx + 11, fy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, fy - 2);
+    ctx.lineTo(cx - 7, fy - h + 15);
+    ctx.quadraticCurveTo(cx - 7, fy - h, cx, fy - h - 3);
+    ctx.quadraticCurveTo(cx + 7, fy - h, cx + 7, fy - h + 15);
+    ctx.lineTo(cx + 7, fy - 2);
+    ctx.closePath();
+    ctx.clip();
+
+    if (!broken) {
+      // Shimmering silver-violet mirror surface
+      const g = ctx.createLinearGradient(cx - 7, fy - h, cx + 7, fy);
+      g.addColorStop(0, '#eef0ff');
+      g.addColorStop(0.45, '#9d82cc');
+      g.addColorStop(1, '#3b265c');
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - 8, fy - h - 4, 16, h + 4);
+
+      // Animated diagonal sheen
+      const sheenY = fy - h + ((this.time * 42) % (h + 24)) - 12;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, sheenY);
+      ctx.lineTo(cx + 8, sheenY - 12);
+      ctx.lineTo(cx + 8, sheenY - 5);
+      ctx.lineTo(cx - 8, sheenY + 7);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ghostly reflection of Prince when nearby!
+      if (prince && Math.abs(prince.y - fy) < 48 && Math.abs(prince.x - cx) < 160) {
+        const alpha = Math.max(0.15, 0.72 - Math.abs(prince.x - cx) / 220);
+        ctx.fillStyle = `rgba(38, 18, 66, ${alpha})`;
+        ctx.fillRect(cx - 4, fy - 48, 8, 22);
+        ctx.beginPath();
+        ctx.arc(cx, fy - 54, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(215, 165, 255, ${alpha})`;
+        ctx.fillRect(cx - 2, fy - 55, 1.8, 1.8);
+      }
+    } else {
+      // Empty shattered frame with jagged glass shards
+      ctx.fillStyle = 'rgba(10, 8, 14, 0.55)';
+      ctx.fillRect(cx - 8, fy - h - 4, 16, h + 4);
+      ctx.fillStyle = 'rgba(215, 225, 255, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, fy - h + 16);
+      ctx.lineTo(cx - 1, fy - h + 24);
+      ctx.lineTo(cx - 7, fy - h + 30);
+      ctx.moveTo(cx + 7, fy - 24);
+      ctx.lineTo(cx + 1, fy - 16);
+      ctx.lineTo(cx + 7, fy - 10);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (!broken) {
+      const bob = Math.sin(this.time * 4) * 2.5;
+      ctx.fillStyle = '#e5ccff';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦ MIRALL', cx, fy - h - 12 + bob);
+    }
+  }
+
+  _drawShadowActor(ctx, sa) {
+    ctx.save();
+    ctx.translate(sa.x, sa.y);
+    ctx.scale(sa.dir, 1);
+    ctx.globalAlpha = 0.84;
+
+    const running = (sa.kind === 'escape' && sa.timer >= 0.65) || sa.phase === 'run_to_potion';
+    const cyc = sa.animTime * 14;
+    const bodyY = running ? -Math.abs(Math.sin(cyc)) * 4 : Math.sin(sa.animTime * 3) * 1.2;
+
+    // Arcane shadow aura
+    const aura = ctx.createRadialGradient(0, -34, 4, 0, -34, 34);
+    aura.addColorStop(0, 'rgba(165, 92, 255, 0.36)');
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, -34, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    this._drawHumanoid(ctx, {
+      bodyY,
+      lean: running ? 0.18 : 0.04,
+      legL: running ? Math.sin(cyc) * 0.72 : -0.1,
+      legR: running ? -Math.sin(cyc) * 0.72 : 0.12,
+      armBack: running ? -Math.sin(cyc) * 0.65 : 0.15,
+      armFront: sa.phase === 'drink' ? -1.1 : (running ? Math.sin(cyc) * 0.65 : -0.15),
+      swordAngle: null,
+      isShadow: true,
+      tunic: '#2e1d47',
+      pants: '#201433',
+      sash: '#8c29d9',
+      skin: '#8a72a8',
+      hair: '#10081c',
+      turban: null,
+      hasHipSword: true,
+    });
+
+    ctx.restore();
   }
 
   _drawArchedDoor(ctx, pal, cx, fy, openRatio, isExit) {
@@ -860,6 +1002,7 @@ export class Renderer {
       veteran: { tunic: '#1e3c5c', pants: '#252e3b', sash: '#e6b84c', turban: '#c9a03e', jewel: '#66d9ff', skin: '#c98e65' },
       fat_guard: { tunic: '#8c281c', pants: '#452822', sash: '#f0b840', turban: '#f0e2c6', jewel: '#ff4238', skin: '#cf9369' },
       skeleton: { tunic: '#dcd3bd', pants: '#b5ab94', sash: '#4a2420', turban: null, jewel: null, skin: '#ebe4d1' },
+      shadow: { tunic: '#2e1d47', pants: '#201433', sash: '#9d38ed', turban: null, jewel: null, skin: '#8c74ab' },
       vizier: { tunic: '#2a1a3d', pants: '#191026', sash: '#f0be46', turban: '#6e1627', jewel: '#ffe273', skin: '#cc936c' },
     };
     const colors = palettes[g.rank] || palettes.guard;
@@ -873,6 +1016,7 @@ export class Renderer {
     const t = g.animTime;
     const isFat = g.rank === 'fat_guard';
     const isSkel = g.rank === 'skeleton';
+    const isShadow = g.rank === 'shadow';
     let bodyY = Math.sin(t * 3) * 1;
     let lean = 0.08;
     let legL = -0.25;
@@ -881,13 +1025,29 @@ export class Renderer {
     let armFront = -0.35;
     let swordAngle = -0.3;
 
-    if (Math.abs(g.vx) > 10 && g.state === 'duel') {
+    if (isShadow) {
+      ctx.globalAlpha = 0.86;
+      const aura = ctx.createRadialGradient(0, -34, 4, 0, -34, 38);
+      aura.addColorStop(0, g.state === 'peaceful' ? 'rgba(235, 200, 255, 0.42)' : 'rgba(155, 82, 255, 0.34)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -34, 38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (Math.abs(g.vx) > 10 && (g.state === 'duel' || g.state === 'peaceful')) {
       const cyc = t * (isFat ? 7 : 9);
       legL = Math.sin(cyc) * 0.42;
       legR = -Math.sin(cyc) * 0.42;
     }
 
-    if (g.state === 'windup') {
+    if (g.state === 'peaceful') {
+      lean = 0.02;
+      armBack = 0.12;
+      armFront = -0.1;
+      swordAngle = null;
+    } else if (g.state === 'windup') {
       const zp = this._zonePose(g.attackZone, 'windup');
       bodyY = zp.bodyOffset;
       lean = g.isHeavyAttack ? -0.24 : -0.14;
@@ -941,17 +1101,26 @@ export class Renderer {
       heavyWindup: g.state === 'windup' && g.isHeavyAttack,
       isFat,
       isSkel,
+      isShadow,
       tunic: colors.tunic,
       pants: colors.pants,
       sash: colors.sash,
       skin: colors.skin,
-      hair: '#1a120f',
+      hair: isShadow ? '#10081c' : '#1a120f',
       turban: colors.turban,
       jewel: colors.jewel,
-      hasHipSword: false,
-      bladeColor: g.rank === 'vizier' ? '#ffe082' : '#eef5ff',
+      hasHipSword: isShadow && g.state === 'peaceful',
+      bladeColor: isShadow ? '#d8a6ff' : g.rank === 'vizier' ? '#ffe082' : '#eef5ff',
       bladeWidth: isFat ? 4.4 : 3,
     });
+
+    if (isShadow && g.state === 'peaceful') {
+      ctx.scale(g.dir, 1); // Unflip text so it reads left-to-right!
+      ctx.fillStyle = '#f0dcff';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦ FUSIONA\'T ✦', 0, -70 + Math.sin(t * 4) * 2.5);
+    }
 
     // Spinning stars over head when STAGGERED!
     if (g.state === 'stagger') {
@@ -1064,8 +1233,8 @@ export class Renderer {
       ctx.arc(-0.5, headY - 1.5, 6.7, Math.PI * 0.75, Math.PI * 2.05);
       ctx.fill();
       ctx.fillRect(-6.5, headY - 2, 5, 7);
-      ctx.fillStyle = '#18100c';
-      ctx.fillRect(4, headY - 1.5, 1.8, 1.8);
+      ctx.fillStyle = cfg.isShadow ? '#e4b8ff' : '#18100c';
+      ctx.fillRect(4, headY - 1.5, cfg.isShadow ? 2.4 : 1.8, cfg.isShadow ? 2.4 : 1.8);
     }
 
     ctx.restore();
@@ -1228,7 +1397,13 @@ export class Renderer {
     } else if (activeGuard && p.swordDrawn) {
       ctx.fillStyle = '#ffe299';
       ctx.font = 'bold 11px monospace';
-      ctx.fillText('↑/↓ ALÇADA  ·  F ATACAR  ·  ESPAI PARAR', CANVAS_W * 0.5, y0 + 20);
+      ctx.fillText(
+        activeGuard.rank === 'shadow'
+          ? '↑/↓ ALÇADA  ·  F ATACAR  ·  Q ENFUNDAR ESPASA'
+          : '↑/↓ ALÇADA  ·  F ATACAR  ·  ESPAI PARAR',
+        CANVAS_W * 0.5,
+        y0 + 20
+      );
       ctx.fillStyle = '#a89075';
       ctx.font = '10px monospace';
       ctx.fillText(`⏳ ${timeStr}   ·   ${room ? room.name : ''}`, CANVAS_W * 0.5, y0 + 37);
@@ -1250,9 +1425,11 @@ export class Renderer {
         const filled = i < activeGuard.hp;
         const fillCol = activeGuard.rank === 'fat_guard'
           ? (filled ? '#e65c2e' : '#2e1b16')
-          : activeGuard.rank === 'vizier'
-            ? (filled ? '#a84ce6' : '#261830')
-            : (filled ? '#d98f29' : '#2e2218');
+          : activeGuard.rank === 'shadow'
+            ? (filled ? '#b56bff' : '#241536')
+            : activeGuard.rank === 'vizier'
+              ? (filled ? '#a84ce6' : '#261830')
+              : (filled ? '#d98f29' : '#2e2218');
         this._drawDiamondPip(ctx, gx, gy, fillCol, filled ? '#ffe394' : '#574432');
       }
       ctx.fillStyle = '#e6b85c';

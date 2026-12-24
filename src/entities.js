@@ -57,6 +57,8 @@ export class WorldState {
     this.spikes = new Map();
     this.chompers = new Map();
     this.loose = new Map();
+    this.mirrors = new Map();
+    this.shadowActors = [];
     this.fallingTiles = [];
     this.items = [];
     this.guards = [];
@@ -112,6 +114,12 @@ export class WorldState {
                 shakeTimer: 0,
                 fallen: false,
               });
+            } else if (ch === TILE.MIRROR) {
+              this.mirrors.set(k, {
+                rx, ry, col: c, row: r,
+                broken: false,
+                flash: 0,
+              });
             }
           }
         }
@@ -147,6 +155,24 @@ export class WorldState {
           for (const g of roomDef.guards) {
             this.guards.push(new Guard(rx, ry, g));
           }
+        }
+
+        if (roomDef.shadowThief) {
+          const st = roomDef.shadowThief;
+          this.shadowActors.push({
+            kind: 'thief',
+            rx,
+            ry,
+            x: st.col * TILE_W + TILE_W * 0.5,
+            y: floorY(st.row),
+            targetX: st.targetCol * TILE_W + TILE_W * 0.5,
+            targetRow: st.row,
+            dir: st.targetCol >= st.col ? 1 : -1,
+            phase: 'waiting', // waiting, run_to_potion, drink, flee, done
+            timer: 0,
+            animTime: 0,
+            active: true,
+          });
         }
       }
     }
@@ -273,6 +299,7 @@ export class WorldState {
 
     this._updateMechanisms(dt);
     this._updateFallingTiles(dt);
+    this._updateShadowActors(dt);
     this._updateParticles(dt);
 
     this.prince.update(dt, input, this);
@@ -472,6 +499,98 @@ export class WorldState {
           }
         }
       }
+    }
+  }
+
+  _updateShadowActors(dt) {
+    for (let i = this.shadowActors.length - 1; i >= 0; i--) {
+      const sa = this.shadowActors[i];
+      if (!sa.active) {
+        this.shadowActors.splice(i, 1);
+        continue;
+      }
+      sa.animTime += dt;
+
+      if (sa.kind === 'escape') {
+        sa.timer += dt;
+        if (sa.timer < 0.65) {
+          // Dramatic pause facing the Prince after bursting out of the mirror
+          sa.dir = this.prince.x < sa.x ? -1 : 1;
+        } else {
+          // Sprint east into the next rooms!
+          sa.dir = 1;
+          sa.x += 205 * dt;
+          if (Math.random() < 0.45) {
+            this.spawnParticles(sa.rx, sa.ry, sa.x, sa.y - 30, 1, {
+              color: '#a36bff',
+              speedMin: 10,
+              speedMax: 45,
+              vyBias: -15,
+              life: 0.35,
+              size: 3,
+              gravity: 40,
+            });
+          }
+          if (sa.x > VIEW_W + 24) {
+            sa.active = false;
+          }
+        }
+      } else if (sa.kind === 'thief') {
+        if (sa.rx !== this.curRx || sa.ry !== this.curRy) continue;
+        if (sa.phase === 'waiting') {
+          sa.timer += dt;
+          if (sa.timer >= 0.35) {
+            sa.phase = 'run_to_potion';
+            sound.shadowTaunt();
+          }
+        } else if (sa.phase === 'run_to_potion') {
+          const dx = sa.targetX - sa.x;
+          sa.dir = dx >= 0 ? 1 : -1;
+          if (Math.abs(dx) < 10) {
+            sa.x = sa.targetX;
+            sa.phase = 'drink';
+            sa.timer = 0;
+            // Steal the potion at target location!
+            for (const it of this.items) {
+              if (!it.collected && it.rx === sa.rx && it.ry === sa.ry && Math.abs(it.x - sa.targetX) < 28 && Math.abs(it.y - sa.y) < 20) {
+                it.collected = true;
+                sound.potion(false);
+                this.spawnParticles(sa.rx, sa.ry, it.x, it.y - 18, 16, {
+                  color: '#c27dff',
+                  speedMin: 30,
+                  speedMax: 120,
+                  vyBias: -75,
+                  life: 0.55,
+                });
+                this.spawnFloatingText(sa.rx, sa.ry, sa.x, sa.y - 72, 'HAHA! MEVA!', '#d59cff');
+                this.showMessage("El teu Doble t'ha robat la poció! Però n'hi ha una altra a l'esquerra...", 4.2);
+                break;
+              }
+            }
+          } else {
+            sa.x += sa.dir * 185 * dt;
+          }
+        } else if (sa.phase === 'drink') {
+          sa.timer += dt;
+          if (sa.timer >= 0.65) {
+            sa.phase = 'flee';
+            sa.timer = 0;
+            this.spawnParticles(sa.rx, sa.ry, sa.x, sa.y - 34, 24, {
+              color: '#9b5cff',
+              speedMin: 40,
+              speedMax: 150,
+              vyBias: -60,
+              life: 0.5,
+            });
+            sa.active = false;
+          }
+        }
+      }
+    }
+
+    // Update mirror flash fade
+    for (const m of this.mirrors.values()) {
+      if (m.flash > 0) m.flash = Math.max(0, m.flash - dt * 2.5);
     }
   }
 
@@ -682,14 +801,14 @@ export class Prince {
       return;
     }
 
-    // Auto-engage sword duel when approaching a live guard
+    // Auto-engage sword duel when approaching a live guard (unless Shadow is peaceful for merge!)
     const guard = this.getActiveGuard(world);
-    if (guard && this.hasSword && this.grounded && !this.swordDrawn && this.sheatheCooldown <= 0 && this.state !== 'crouch') {
+    if (guard && guard.state !== 'peaceful' && this.hasSword && this.grounded && !this.swordDrawn && this.sheatheCooldown <= 0 && this.state !== 'crouch') {
       this.swordDrawn = true;
       this.zone = ZONE.MID;
       this.dir = guard.x >= this.x ? 1 : -1;
       sound.swordDraw();
-    } else if (!guard && this.swordDrawn && this.grounded && this.state === 'duel') {
+    } else if ((!guard || guard.state === 'peaceful') && this.swordDrawn && this.grounded && this.state === 'duel') {
       this.swordDrawn = false;
       this.state = 'idle';
     }
@@ -699,6 +818,9 @@ export class Prince {
       this.swordDrawn = true;
       this.zone = ZONE.MID;
       sound.swordDraw();
+      if (guard && guard.rank === 'shadow' && guard.state === 'peaceful') {
+        guard.state = 'duel';
+      }
     }
 
     // Sword Attack state
@@ -744,6 +866,9 @@ export class Prince {
         this.swordDrawn = false;
         this.sheatheCooldown = 1.6;
         this.state = 'idle';
+        if (guard && guard.rank === 'shadow') {
+          guard.enterPeaceful(world);
+        }
         return;
       }
 
@@ -1240,12 +1365,48 @@ export class Prince {
       }
     }
 
+    // Chompers
     const ch = world.chompers.get(k);
     if (ch && ch.closed > 0.72) {
       const bladeX = col * TILE_W + TILE_W * 0.5;
       const bladeBottom = floorY(row);
       if (Math.abs(this.x - bladeX) < 15 && this.y > bladeBottom - 56 && this.y <= bladeBottom + 8) {
         this.die(world, "La guillotina t'ha partit en dos!");
+        return;
+      }
+    }
+
+    // Magic Mirror (Level 4 — spawns your Shadow Double!)
+    const mirror = world.mirrors.get(k);
+    if (mirror && !mirror.broken) {
+      const mx = col * TILE_W + TILE_W * 0.5;
+      if (Math.abs(this.x - mx) < 16 && Math.abs(this.y - floorY(row)) < 48) {
+        mirror.broken = true;
+        mirror.flash = 1.0;
+        sound.mirrorShatter();
+        world.screenShake = 7;
+        world.roomFlash = 0.45;
+        world.spawnParticles(world.curRx, world.curRy, mx, floorY(row) - 42, 28, {
+          color: '#d9c2ff',
+          speedMin: 55,
+          speedMax: 210,
+          vyBias: -65,
+          life: 0.75,
+          size: 3.2,
+        });
+        world.spawnFloatingText(world.curRx, world.curRy, mx, floorY(row) - 76, 'EL TEU DOBLE!', '#dfc2ff');
+        world.showMessage('El Mirall Màgic s\'ha trencat! El teu Doble ha escapat!', 4.4);
+        world.shadowActors.push({
+          kind: 'escape',
+          rx: world.curRx,
+          ry: world.curRy,
+          x: mx + 22,
+          y: floorY(row),
+          dir: -1,
+          timer: 0,
+          animTime: 0,
+          active: true,
+        });
       }
     }
   }
@@ -1307,6 +1468,17 @@ const GUARD_PROFILES = {
     stanceInterval: 1.1,
     attackCd: 0.74,
   },
+  shadow: {
+    hp: 4,
+    speed: 78,
+    windup: 0.40,
+    heavyChance: 0,
+    zoneBlockChance: 0.85,
+    offZoneParryChance: 0.22,
+    riposteChance: 0.55,
+    stanceInterval: 0.85,
+    attackCd: 0.78,
+  },
   vizier: {
     hp: 7,
     speed: 78,
@@ -1334,8 +1506,9 @@ export class Guard {
     this.maxHp = this.hp;
     this.name = def.name || 'Guàrdia';
     this.alive = true;
+    this.merged = false;
 
-    this.state = 'idle'; // idle, duel, windup, attack, parry, hurt, stagger, dead
+    this.state = 'idle'; // idle, duel, windup, attack, parry, hurt, stagger, peaceful, dead
     this.stateTimer = 0;
     this.attackCooldown = 0.65;
     this.attackHitDone = false;
@@ -1382,8 +1555,45 @@ export class Guard {
     world.spawnFloatingText(this.rx, this.ry, midX, sparkY - 18, 'BLOQUEJAT!', '#d6c8b2');
   }
 
+  enterPeaceful(world) {
+    if (!this.alive || this.rank !== 'shadow') return;
+    this.state = 'peaceful';
+    this.vx = 0;
+    sound.swordDraw();
+    world.spawnFloatingText(this.rx, this.ry, this.x, this.y - 74, 'CAMINA CAP A ELL...', '#e6d1ff');
+    world.showMessage('El teu Doble també enfunda l\'espasa! Camina cap a ell per fusionar-vos!', 4.2);
+  }
+
   takeDamage(amount, knockDir, world, heavy = false) {
     if (!this.alive) return;
+
+    // Iconic 1989 Shadow Prince Shared Pain rule!
+    if (this.rank === 'shadow') {
+      const p = world.prince;
+      // Cannot kill your own Shadow with a sword — both share every wound!
+      this.hp = Math.max(1, this.hp - amount);
+      sound.hit(heavy);
+      world.screenShake = 6;
+      world.spawnParticles(this.rx, this.ry, this.x, this.y - 38, 16, {
+        color: '#c285ff',
+        speedMin: 45,
+        speedMax: 155,
+        vyBias: -45,
+        life: 0.48,
+      });
+      world.spawnFloatingText(this.rx, this.ry, (this.x + p.x) * 0.5, this.y - 74, 'SOU UN DE SOL! (Q)', '#e2b8ff');
+      world.showMessage("Cada ferida al teu Doble et fereix a tu! Enfundeu l'espasa (Q)!", 4.5);
+      this.state = 'hurt';
+      this.stateTimer = 0.34;
+      this.vx = knockDir * 85;
+      // Mirror the pain back onto the Prince (leaving at least 1 HP on first clue if at >1 HP, or hurting normally!)
+      if (p.alive) {
+        p.invulnTimer = 0;
+        p.takeDamage(1, -knockDir, world, 'Has intentat matar la teva pròpia ombra!');
+      }
+      return;
+    }
+
     this.hp = Math.max(0, this.hp - amount);
     sound.hit(heavy);
     world.screenShake = heavy ? 6 : 4;
@@ -1421,6 +1631,53 @@ export class Guard {
     const sameFloor = Math.abs(prince.y - this.y) < 42;
     const dx = prince.x - this.x;
     const dist = Math.abs(dx);
+
+    // Shadow Prince peaceful merge check!
+    if (this.rank === 'shadow' && this.state === 'peaceful') {
+      this.dir = dx >= 0 ? 1 : -1;
+      // Walk gently toward Prince if Prince walks near without sword
+      if (prince.alive && sameFloor && !prince.swordDrawn) {
+        if (dist < 130 && dist > 18) {
+          this.vx = this.dir * 44;
+          this._stepHorizontal(dt, world);
+        } else {
+          this.vx = 0;
+        }
+        if (dist <= 26) {
+          // MERGE!
+          this.alive = false;
+          this.merged = true;
+          this.state = 'dead';
+          sound.shadowMerge();
+          world.roomFlash = 0.72;
+          world.screenShake = 5;
+          const mx = (this.x + prince.x) * 0.5;
+          world.spawnParticles(this.rx, this.ry, mx, this.y - 36, 36, {
+            color: '#fff0b3',
+            speedMin: 40,
+            speedMax: 210,
+            vyBias: -75,
+            life: 0.85,
+            size: 3.4,
+          });
+          world.spawnParticles(this.rx, this.ry, mx, this.y - 36, 22, {
+            color: '#c98aff',
+            speedMin: 30,
+            speedMax: 160,
+            vyBias: -60,
+            life: 0.75,
+            size: 3,
+          });
+          prince.maxHp = Math.min(8, prince.maxHp + 1);
+          prince.hp = prince.maxHp;
+          prince.sheatheCooldown = 0;
+          world.spawnFloatingText(this.rx, this.ry, mx, this.y - 76, 'FUSIÓ COMPLETA! +1 ♥', '#fff29e');
+          world.showMessage("T'has fusionat amb el teu Doble! +1 Vida Màxima i salut restaurada!", 4.8);
+          return;
+        }
+      }
+      return;
+    }
 
     if (this.state === 'hurt') {
       this.stateTimer -= dt;

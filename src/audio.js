@@ -180,6 +180,30 @@ class SoundEngine {
     });
   }
 
+  mirrorShatter() {
+    this._noise(0.32, 0.18, 4200, 'highpass');
+    const shimmer = [880, 1174.66, 1396.91, 1760, 1318.51];
+    shimmer.forEach((f, idx) => {
+      this._tone(f, 0.24, 'triangle', 0.09, f * 0.88, idx * 0.045);
+    });
+    this._tone(146.83, 0.55, 'sawtooth', 0.08, 110, 0.05);
+  }
+
+  shadowTaunt() {
+    const seq = [440, 415.3, 369.99, 311.13];
+    seq.forEach((f, idx) => {
+      this._tone(f, 0.14, 'triangle', 0.09, null, idx * 0.075);
+    });
+  }
+
+  shadowMerge() {
+    const chord = [293.66, 369.99, 440, 587.33, 739.99, 880];
+    chord.forEach((f, idx) => {
+      this._tone(f, 0.55, 'triangle', 0.1, null, idx * 0.07);
+      this._tone(f * 0.5, 0.6, 'sine', 0.06, null, idx * 0.07);
+    });
+  }
+
   introTheme() {
     // Dramatic Persian Phrygian-dominant opening (D - Eb - F# - G - A - Bb)
     const seq = [

@@ -170,13 +170,16 @@ document.querySelectorAll('.touch-btn').forEach((btn) => {
       cutscenes.skip();
       return;
     }
-    if (!held[action] && action in pressedQueue) pressedQueue[action] = true;
-    held[action] = true;
+    // On mobile, tapping PAS while sword is drawn sheathes the sword (lets you merge with Shadow!)
+    const mapped = (action === 'careful' && world.prince.swordDrawn) ? 'sheathe' : action;
+    if (!held[mapped] && mapped in pressedQueue) pressedQueue[mapped] = true;
+    held[mapped] = true;
     btn.classList.add('active');
   };
   const release = (e) => {
     e.preventDefault();
     held[action] = false;
+    if (action === 'careful') held.sheathe = false;
     btn.classList.remove('active');
   };
   btn.addEventListener('pointerdown', press);

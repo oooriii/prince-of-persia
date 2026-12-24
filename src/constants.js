@@ -59,6 +59,7 @@ export const TILE = {
   CHOMPER: 'C',
   EXIT: 'E',
   START: 'B',
+  MIRROR: 'M',
 };
 
 export function hasFloor(ch) {

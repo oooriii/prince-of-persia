@@ -90,15 +90,15 @@ export const CUTSCENES = {
   },
 
   interlude_4: {
-    duration: 5.6,
+    duration: 5.8,
     tense: true,
     beats: [
       {
-        end: 5.6,
+        end: 5.8,
         scene: 'fat_guard_shadow',
-        title: 'EL GUÀRDIA MÉS TEMUT DEL PALAU',
+        title: "L'OMBRA I EL GUÀRDIA GRAS",
         lines: [
-          'Davant la fortalesa t\'espera el mític Guàrdia Gras.',
+          "El teu Doble ha fugit cap a la fortalesa... i el mític Guàrdia Gras t'espera.",
           'Els seus cops pesats trenquen la guàrdia: fes parades perfectes (Espai)!',
         ],
       },
@@ -106,16 +106,16 @@ export const CUTSCENES = {
   },
 
   interlude_5: {
-    duration: 5.6,
+    duration: 5.8,
     tense: true,
     beats: [
       {
-        end: 5.6,
+        end: 5.8,
         scene: 'vizier_lightning',
         title: 'LA TORRE DEL VISIR',
         lines: [
-          'Només queda l\'última escalada fins a la Cambra Reial.',
-          'El Gran Visir t\'espera amb la cimitarra desembeinada!',
+          "A dalt de la torre t'esperen el teu Doble i el Gran Visir.",
+          "Recorda: no pots matar la teva pròpia ombra amb l'espasa...",
         ],
       },
     ],

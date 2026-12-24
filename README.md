@@ -9,9 +9,9 @@ Un homenatge i remake jugable al navegador del mític **Prince of Persia (1989)*
   1. *Les Masmorres del Palau* — Troba l'espasa, aprèn punxes, lloses i el primer duel.
   2. *Les Galeries de les Fulles* — Guillotines, abismes de salt en cursa, reixes temporitzades i Capità.
   3. *Les Catacumbes de l'Esquelet* — Guàrdies esquelets àgils, catacumbes fosques i cripta secreta.
-  4. *El Pont dels Miralls* — Guillotines dobles, pocions de ploma i Guàrdia Reial Veterà.
-  5. *La Fortalesa del Guàrdia Gras* — El mític **Guàrdia Gras** (7 vides, defensa fèrria i cops pesats que trenquen la guàrdia!).
-  6. *La Torre del Visir* — Escalada vertical i duel final contra **El Gran Visir**.
+  4. *El Pont dels Miralls* — Guillotines dobles, el **Mirall Màgic** d'on escapa el teu **Doble (Ombra)** i Guàrdia Reial Veterà.
+  5. *La Fortalesa del Guàrdia Gras* — El teu Doble et fa una entremaliadura i el mític **Guàrdia Gras** (7 vides, defensa fèrria i cops pesats!) et barra el pas.
+  6. *La Torre del Visir* — Enfrontament i **fusió amb el teu Doble** (enfundant l'espasa amb `Q`!), escalada vertical i duel final contra **El Gran Visir**.
 * **Combat tàctic d'espasa a 3 alçades (ALT / MIG / BAIX):**
   * Tria l'alçada amb `↑` (Alt ▲), neutral (Mig ▬) o `↓` (Baix ▼).
   * Els guàrdies bloquegen atacs a la seva zona activa i contraataquen si piques sense pensar!

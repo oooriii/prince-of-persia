@@ -403,15 +403,15 @@ export const LEVELS = [
           ],
         },
         {
-          name: 'El Pont Inestable',
-          hint: 'Corre sense aturar-te sobre les lloses i esquiva la fulla!',
+          name: 'El Pont del Mirall',
+          hint: 'Un Mirall Màgic brilla al fons del pont... atreveix-te a travessar-lo!',
           chomperPeriod: 1.95,
           rows: [
             '#========#',
-            '==LL=C====',
+            '==LL=C=M==',
             '#===S====#',
           ],
-          torches: [{ col: 1, row: 1 }, { col: 7, row: 1 }, { col: 2, row: 2 }],
+          torches: [{ col: 1, row: 1 }, { col: 8, row: 1 }, { col: 2, row: 2 }],
           items: [{ type: 'big_potion', col: 1, row: 2 }],
           guards: [],
           links: [],
@@ -521,7 +521,11 @@ export const LEVELS = [
             '#===S====#',
           ],
           torches: [{ col: 1, row: 1 }, { col: 8, row: 1 }, { col: 7, row: 2 }],
-          items: [{ type: 'red_potion', col: 8, row: 2 }],
+          items: [
+            { type: 'red_potion', col: 1, row: 2 },
+            { type: 'red_potion', col: 8, row: 2 },
+          ],
+          shadowThief: { col: 6, row: 2, targetCol: 8 },
           guards: [],
           links: [],
         },
@@ -589,11 +593,11 @@ export const LEVELS = [
         { name: 'Muralla', rows: ['##########', '##########', '##########'], torches: [], items: [], guards: [], links: [] },
         {
           name: 'Les Passarel·les del Vent',
-          hint: 'Puja al pis superior per obrir la Reixa Reial de la dreta!',
+          hint: 'El teu Doble et barra el pas! Recorda: sou la mateixa persona...',
           chomperPeriod: 1.9,
           rows: [
             '#===P=== #',
-            '#= ===C===',
+            '#= =======',
             '#======= #',
           ],
           torches: [{ col: 2, row: 0 }, { col: 6, row: 0 }, { col: 4, row: 1 }, { col: 3, row: 2 }],
@@ -601,7 +605,9 @@ export const LEVELS = [
             { type: 'red_potion', col: 1, row: 0 },
             { type: 'feather_potion', col: 1, row: 2 },
           ],
-          guards: [],
+          guards: [
+            { col: 6, row: 1, dir: -1, hp: 4, rank: 'shadow', name: 'El teu Doble' },
+          ],
           links: [
             { from: { rx: 2, ry: 0, col: 4, row: 0 }, to: { rx: 3, ry: 0, col: 2, row: 1 }, duration: 18 },
           ],
