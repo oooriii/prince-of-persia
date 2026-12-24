@@ -662,6 +662,7 @@ export class Prince {
     for (const g of world.guards) {
       if (!g.alive || g.rx !== world.curRx || g.ry !== world.curRy) continue;
       if (Math.abs(g.y - this.y) > 48) continue;
+      if (g._hasHazardBetween(world, g.x, this.x)) continue;
       const d = Math.abs(g.x - this.x);
       if (d < bestDist) {
         bestDist = d;
@@ -1342,6 +1343,29 @@ export class Prince {
           return;
         }
 
+        // Prevent free windup-interrupt mashing!
+        if (g.state === 'windup' || g.state === 'attack') {
+          if (g.isHeavyAttack) {
+            sound.swordBlock();
+            const midX = (this.x + g.x) * 0.5;
+            world.spawnParticles(world.curRx, world.curRy, midX, this.y - 40, 10, {
+              color: '#ff6b4d', speedMin: 50, speedMax: 140, life: 0.25,
+            });
+            world.spawnFloatingText(world.curRx, world.curRy, midX, this.y - 72, 'COP IMPARABLE! (ESPAI)', '#ff7c4d');
+            return;
+          }
+          sound.swordParry();
+          this.vx = -this.dir * 95;
+          g.vx = -g.dir * 55;
+          this.attackCooldown = Math.max(this.attackCooldown, 0.34);
+          const midX = (this.x + g.x) * 0.5;
+          world.spawnParticles(world.curRx, world.curRy, midX, this.y - 40, 14, {
+            color: '#fff4a8', speedMin: 60, speedMax: 170, life: 0.3,
+          });
+          world.spawnFloatingText(world.curRx, world.curRy, midX, this.y - 68, 'XOC!', '#ffe699');
+          return;
+        }
+
         // Check if guard blocks our attack zone!
         const sameZone = g.guardZone === this.attackZone;
         const canBlock = g.state === 'duel' || g.state === 'parry';
@@ -1529,7 +1553,9 @@ export class Guard {
     this.ry = ry;
     this.x = def.col * TILE_W + TILE_W * 0.5;
     this.y = floorY(def.row);
-    this.dir = def.dir ?? -1;
+    this.homeX = this.x;
+    this.homeDir = def.dir ?? -1;
+    this.dir = this.homeDir;
     this.rank = def.rank || 'guard';
     const prof = GUARD_PROFILES[this.rank] || GUARD_PROFILES.guard;
 
@@ -1842,8 +1868,9 @@ export class Guard {
       return;
     }
 
-    // DUEL ENGAGEMENT
-    if (prince.alive && sameFloor && dist < 300) {
+    // DUEL ENGAGEMENT (don't camp edges/traps when separated from Prince!)
+    const pathBlocked = this._hasHazardBetween(world, this.x, prince.x);
+    if (prince.alive && sameFloor && dist < 260 && !pathBlocked) {
       this.state = 'duel';
       this.dir = dx >= 0 ? 1 : -1;
 
@@ -1851,11 +1878,10 @@ export class Guard {
         world.showMessage("No tens espasa! Fuig cap a l'oest per trobar-ne una!", 2.6);
       }
 
-      // Periodically shift guard zone (smarter guards actively track Prince's stance!)
       this.stanceTimer -= dt;
       if (this.stanceTimer <= 0) {
         this.stanceTimer = this.stanceInterval * (0.75 + Math.random() * 0.4);
-        const trackChance = this.rank === 'guard' ? 0.45 : 0.76;
+        const trackChance = this.rank === 'guard' ? 0.55 : 0.80;
         if (Math.random() < trackChance) {
           this.guardZone = prince.zone;
         } else {
@@ -1886,9 +1912,35 @@ export class Guard {
       }
       this._stepHorizontal(dt, world);
     } else {
+      // Return cleanly to home patrol position so guards don't block ledges or traps!
       this.state = 'idle';
-      this.vx = 0;
+      const hdx = this.homeX - this.x;
+      if (Math.abs(hdx) > 6) {
+        this.dir = hdx > 0 ? 1 : -1;
+        this.vx = this.dir * (this.moveSpeed * 0.72);
+        this._stepHorizontal(dt, world);
+      } else {
+        this.x = this.homeX;
+        this.dir = this.homeDir;
+        this.vx = 0;
+      }
     }
+  }
+
+  _hasHazardBetween(world, x1, x2) {
+    const row = Math.max(0, Math.min(ROWS - 1, Math.floor((this.y - 6) / TILE_H)));
+    const c1 = Math.max(0, Math.min(COLS - 1, Math.floor(Math.min(x1, x2) / TILE_W)));
+    const c2 = Math.max(0, Math.min(COLS - 1, Math.floor(Math.max(x1, x2) / TILE_W)));
+    for (let c = c1; c <= c2; c++) {
+      const ch = world.getTile(this.rx, this.ry, c, row);
+      if (!hasFloor(ch) || isWall(ch) || ch === TILE.SPIKES || ch === TILE.CHOMPER) {
+        return true;
+      }
+      if (ch === TILE.GATE && world.isBlockingGate(this.rx, this.ry, c, row)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   _startWindup(prince, isRiposte, isComboFollowup = false) {
@@ -1917,7 +1969,7 @@ export class Guard {
     if (this.vx === 0) return;
     const nextX = this.x + this.vx * dt;
     const row = Math.max(0, Math.min(ROWS - 1, Math.floor((this.y - 6) / TILE_H)));
-    const probeX = nextX + (this.vx > 0 ? 15 : -15);
+    const probeX = nextX + (this.vx > 0 ? 24 : -24);
     const col = Math.floor(probeX / TILE_W);
 
     if (col < 0 || col >= COLS) {
